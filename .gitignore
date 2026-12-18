@@ -33,3 +33,7 @@ Thumbs.db
 
 # Local knowledge-graph output (graphify), never part of the repo
 graphify-out/
+
+# Swift package build output (ios/LogicTests)
+.build/
+.swiftpm/

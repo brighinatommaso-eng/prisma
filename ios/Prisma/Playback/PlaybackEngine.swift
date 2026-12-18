@@ -148,7 +148,23 @@ final class PlaybackEngine {
         static let repeatMode = "playback.repeatMode"
         static let queueSources = "playback.queueSources"
         static let all = [queue, albumOrder, index, position, shuffle, repeatMode, queueSources]
+        /// Not in `all`: they outlive any queue. Seconds since 1970 by track id, and
+        /// the last openers by list.
+        static let lastPlayed = "playback.lastPlayed"
+        static let recentOpeners = "playback.recentOpeners"
     }
+
+    /// When each track last produced audio on this phone, for the shuffle's
+    /// freshness. Kept on the phone only: it works offline and is nobody else's business.
+    @ObservationIgnored private var lastPlayed: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: Key.lastPlayed) as? [String: Double] ?? [:]
+    /// The tracks that opened the last shuffles of each list, newest first.
+    @ObservationIgnored private var recentOpeners: [String: [String]] =
+        UserDefaults.standard.dictionary(forKey: Key.recentOpeners) as? [String: [String]] ?? [:]
+    /// Streamed tracks Casuale held back because the server had not answered yet in
+    /// this session. They join the queue when it answers yes, and are dropped when it
+    /// answers no or the queue is replaced.
+    @ObservationIgnored private var pendingStreams: [String] = []
 
     /// One AVPlayerItem's place in the queue, and where its audio comes from.
     private struct QueuedItem {
@@ -295,6 +311,78 @@ final class PlaybackEngine {
         startQueue(ids, at: startIndex)
     }
 
+    /// Casuale: a new queue of the tracks among `trackIDs` that can play now, in the
+    /// order `SmartShuffle` gives, which also picks the first track. `source` names
+    /// the list, so each list remembers its own recent openers.
+    ///
+    /// Before the server has answered in this session, a streamed track would cost
+    /// `streamDeadline` seconds of silence each if the server turned out to be away.
+    /// So the queue starts with the tracks on the phone, and the streamed ones are
+    /// held in `pendingStreams` until the answer: see `serverReachabilityChanged`.
+    /// With nothing on the phone there is nothing to start with, and they are tried.
+    func playShuffled(trackIDs: [String], source: String) {
+        lastError = nil
+        message = nil
+        // Read back now: the ids were taken when the screen was drawn.
+        let playable = ModelLookup.tracks(trackIDs, in: context).filter { canPlayNow($0) }
+        var ids = playable.map(\.serverID)
+        var held: [String] = []
+        if reachability.isReachable == nil {
+            let local = playable.filter { $0.downloadState == .downloaded }.map(\.serverID)
+            if !local.isEmpty {
+                held = playable.filter { $0.downloadState != .downloaded }.map(\.serverID)
+                ids = local
+                reachability.probe(force: false)
+            }
+        }
+        guard !ids.isEmpty else {
+            lastError = .invalidInput("Niente da riprodurre adesso", detail: "Nessun brano di questo elenco è sul telefono, e quelli sul server non si possono ascoltare in streaming adesso: scaricali, oppure riprova quando il server risponde.")
+            return
+        }
+        shuffle = true
+        albumOrder = ids
+        queueSources = smartOrder(Array(ids.indices), avoidingFirst: recentOpeners[source] ?? [])
+        queue = queueSources.map { ids[$0] }
+        // After building: `startQueue` and `stopCleanly` clear it, this sets it.
+        pendingStreams = held
+        recentOpeners[source] = Array(([queue[0]] + (recentOpeners[source] ?? [])).prefix(SmartShuffle.openerMemory))
+        UserDefaults.standard.set(recentOpeners, forKey: Key.recentOpeners)
+        load(index: 0, position: 0, autoplay: true)
+    }
+
+    /// `positions` into `albumOrder`, reordered by `SmartShuffle` from what the store
+    /// and `lastPlayed` say about each track. One fetch, however long the list.
+    private func smartOrder(_ positions: [Int], avoidingFirst openers: [String] = []) -> [Int] {
+        let ids = positions.map { albumOrder[$0] }
+        let artists = Dictionary(
+            ModelLookup.tracks(Array(Set(ids)), in: context).map { ($0.serverID, $0.album?.artist) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let items = ids.map { id in
+            ShuffleItem(id: id, artist: artists[id] ?? nil, lastPlayed: lastPlayed[id].map(Date.init(timeIntervalSince1970:)))
+        }
+        var rng = SystemRandomNumberGenerator()
+        return SmartShuffle.order(items, avoidingFirst: openers, now: Date(), using: &rng).map { positions[$0] }
+    }
+
+    /// The server answered yes after Casuale held its streamed tracks back: they join
+    /// the part of the queue not yet played, shuffled in with it if shuffle is still
+    /// on, so they are not all bunched at the end.
+    ///
+    /// shortcut: they are appended to `albumOrder`, so turning shuffle off afterwards
+    /// plays them after the tracks on the phone rather than in list order; rebuild
+    /// `albumOrder` in list order if that is ever noticed.
+    private func mergePendingStreams(_ ids: [String], after current: Int) {
+        let first = albumOrder.count
+        albumOrder += ids
+        let upcoming = Array(queueSources[(current + 1)...]) + Array(first..<albumOrder.count)
+        queueSources = Array(queueSources[...current]) + (shuffle ? smartOrder(upcoming) : upcoming)
+        queue = queueSources.map { albumOrder[$0] }
+        preloadNext()
+        updateNowPlaying()
+        persist()
+    }
+
     /// Appends a track that can play now to the end of the queue, after anything
     /// shuffled. With nothing loaded it becomes the queue, paused: adding never
     /// starts playback by itself.
@@ -425,6 +513,13 @@ final class PlaybackEngine {
     /// playing is disturbed, the upcoming item is worked out again so a streamable
     /// track is available once more, and the user is told the queue is whole again.
     func serverReachabilityChanged(reachable: Bool) {
+        // Casuale's held-back streams wait for exactly this answer, whichever it is.
+        let held = pendingStreams
+        pendingStreams = []
+        if reachable, !held.isEmpty, let index = currentIndex, queue.indices.contains(index) {
+            mergePendingStreams(held, after: index)
+            return
+        }
         guard currentIndex != nil, !queue.isEmpty else {
             nextPlayable = nil
             updateCommands()
@@ -482,6 +577,7 @@ final class PlaybackEngine {
     /// Nothing left to play: the player is emptied, the lock screen cleared, and the
     /// sentence explains it. Shared by every place playback runs out.
     private func stopCleanly(message text: String) {
+        pendingStreams = []
         disarmStreamWatchdog()
         replacingItems = true
         player.removeAllItems()
@@ -503,9 +599,10 @@ final class PlaybackEngine {
     /// Replaces the queue with `ids` and starts playing at `start`. With shuffle on,
     /// the starting track plays first and the rest follow in random order.
     private func startQueue(_ ids: [String], at start: Int) {
+        pendingStreams = []
         albumOrder = ids
         if shuffle {
-            queueSources = [start] + ids.indices.filter { $0 != start }.shuffled()
+            queueSources = [start] + smartOrder(ids.indices.filter { $0 != start })
             queue = queueSources.map { ids[$0] }
             load(index: 0, position: 0, autoplay: true)
         } else {
@@ -613,7 +710,7 @@ final class PlaybackEngine {
         if let index = currentIndex, queueSources.indices.contains(index) {
             let source = queueSources[index]
             if enabled {
-                queueSources = [source] + albumOrder.indices.filter { $0 != source }.shuffled()
+                queueSources = [source] + smartOrder(albumOrder.indices.filter { $0 != source })
                 currentIndex = 0
             } else {
                 queueSources = Array(albumOrder.indices)
@@ -1083,6 +1180,11 @@ final class PlaybackEngine {
         if status == .playing {
             // Audio is coming out: the deadline has been met.
             disarmStreamWatchdog()
+            // And the track counts as heard now, for the shuffle's freshness.
+            if let id = currentTrackID {
+                lastPlayed[id] = Date().timeIntervalSince1970
+                UserDefaults.standard.set(lastPlayed, forKey: Key.lastPlayed)
+            }
         } else if isStreaming, wantsToPlay, status == .waitingToPlayAtSpecifiedRate {
             armStreamWatchdog(reason: .starting)
         }

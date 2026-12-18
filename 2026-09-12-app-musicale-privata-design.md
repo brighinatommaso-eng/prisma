@@ -227,6 +227,12 @@ finisce.
 
 **`PlayerEngine`** — `AVQueuePlayer`. Configura `AVAudioSession` in categoria `.playback` (senza questo, l'audio si ferma al blocco schermo e rispetta il silenzioso). Aggiorna `MPNowPlayingInfoCenter` a ogni cambio traccia e registra gli handler di `MPRemoteCommandCenter` per play/pausa/avanti/indietro/seek.
 
+**Shuffle intelligente** (`Playback/SmartShuffle.swift`, una funzione pura) — Casuale e l'interruttore dello shuffle ordinano la coda così, senza mai escludere un brano:
+- *Freschezza.* Il telefono salva quando ogni brano ha suonato l'ultima volta (`UserDefaults`, solo in locale). L'ordine è un campionamento casuale pesato: un brano mai ascoltato, o non da 30 giorni, pesa 4; uno appena ascoltato pesa 1. I brani freschi tendono a uscire per primi.
+- *Artisti distanziati.* Due brani dello stesso artista non sono mai consecutivi quando i numeri lo permettono, e il successivo evita, se può, gli artisti degli ultimi tre.
+- *Aperture.* Ogni lista (playlist, Preferiti) ricorda i brani che hanno aperto gli ultimi 3 shuffle: nessuno di loro apre il prossimo, salvo che la lista non abbia altro.
+- *Server non ancora contattato.* Se alla pressione di Casuale la raggiungibilità non è ancora nota, la coda parte con i brani sul telefono; quelli solo sul server entrano mescolati nella parte non ancora ascoltata quando il server risponde, e vengono lasciati fuori se non risponde. Senza brani sul telefono si tentano quelli in streaming, come prima.
+
 **`ThemeEngine`** — vedi sotto.
 
 **`LibraryStore`** — SwiftData, sincronizzazione incrementale via `/library/delta`.
@@ -383,7 +389,7 @@ Quattro tab più il player a schermo intero, e la pagina playlist spinta dentro 
 | Schermata | Vetro | Note |
 |---|---|---|
 | **Libreria** | chip, mini-player, tab bar | Titolo grande, chip Album / Playlist / Preferiti, album con copertina 62pt e righe brano sotto. Stato di download come icona a destra di ogni riga: spunta nel colore d'accento se scaricato, freccia attenuata se no, anello di avanzamento durante il download, equalizzatore animato sul brano in riproduzione. |
-| **Playlist** | pulsante Casuale, mini-player, tab bar | Mosaico 2×2 dalle prime quattro copertine di album distinte, nome, "N brani · N min", poi **Riproduci** pieno e **Casuale** in vetro affiancati, poi i brani e infine "Scarica N brani mancanti" quando serve. Casuale avvia la riproduzione già in ordine casuale. |
+| **Playlist** | pulsante Casuale, mini-player, tab bar | Mosaico 2×2 dalle prime quattro copertine di album distinte, nome, "N brani · N min", poi **Riproduci** pieno e **Casuale** in vetro affiancati, poi i brani e infine "Scarica N brani mancanti" quando serve. Casuale avvia la riproduzione già in ordine casuale, con lo shuffle intelligente descritto in §4.2. |
 | **Cerca** | campo di ricerca, mini-player, tab bar | Risultati con miniatura 46pt e stato di download come icona. |
 | **Download** | mini-player, tab bar | Sezioni In corso / Non riuscito / Annullati / Scaricati, con anello di avanzamento sulla copertina. Un brano cercato e acquisito compare in In corso dal tocco in Cerca fino al download sul telefono, con la fase scritta (sul server, sincronizzazione, sul telefono). Ogni errore è una frase completa in linguaggio semplice che dice cosa non è riuscito e cosa controllare ("Impossibile raggiungere il server: controlla l'indirizzo in Impostazioni…"), con Riprova accanto. In fondo, gli avvisi del gestore dei download e "Controlla i trasferimenti". |
 | **Impostazioni** | campo server, card, segmenti, preset | Server, stato, Aspetto, info. |
@@ -485,7 +491,9 @@ container usa e getta della stessa immagine, senza volume e senza rete, con
 `PRISMA_MUSIC_DIR` puntato altrove; mai `docker compose exec` nel container che serve la
 libreria.
 
-**App** — unit test sulla logica pura: parsing, calcolo della luminanza dello scrim, macchina a stati del download. Le view non si testano automaticamente in questo contesto: senza simulatore in CI non ha senso.
+**App** — unit test sulla logica pura: parsing, calcolo della luminanza dello scrim, macchina a stati del download, shuffle. Le view non si testano automaticamente in questo contesto: senza simulatore in CI non ha senso.
+
+Il meccanismo è un piccolo Swift Package in `ios/LogicTests`, fuori dal progetto Xcode: `project.pbxproj` non ha target di test e non ne avrà. Ogni file sotto `Sources/PrismaLogic` è un symlink al file dell'app, così il test compila esattamente il codice che viene distribuito; per questo un file testato così importa solo Foundation, mai SwiftData, AVFoundation o UIKit, e la logica da testare si scrive come funzione pura con l'ingresso in valori (il caso casuale come generatore iniettabile). Il job `Logic tests` del workflow iOS esegue `swift test` sul runner macOS, e la build dell'`.ipa` parte solo se passa. In locale, su un Mac: `cd ios/LogicTests && swift test`. Per aggiungere un file: un nuovo symlink in `Sources/PrismaLogic` e i suoi test in `Tests/PrismaLogicTests`.
 
 **Verifica manuale** — una checklist fissa da ripetere a ogni release, perché senza simulatore è l'unica rete di sicurezza reale: modalità aereo, blocco schermo durante il download, cambio brano da AirPods, tutte e tre le modalità tema, Reduce Transparency attivo, riavvio del telefono con download in corso.
 

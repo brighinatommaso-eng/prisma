@@ -35,8 +35,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  logic-tests:
+    # The app's pure logic, as a Swift package outside the Xcode project (spec §8).
+    # Same image and Xcode as the build, so the same compiler checks both.
+    name: Logic tests
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: swift test
+        shell: bash
+        working-directory: ios/LogicTests
+        run: |
+          swift --version
+          swift test 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+          {
+            echo "### Logic tests"
+            echo '```'
+            grep -E '^(TOP5|FRESH)' "$RUNNER_TEMP/swift-test.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Build unsigned Prisma.ipa
+    # No .ipa from code whose logic tests fail.
+    needs: logic-tests
     # Pinned, never macos-latest: a silent image or Xcode bump that breaks the
     # build is undiagnosable without a Mac. macos-26 rather than macos-15 because
     # macos-15 stops at Xcode 26.3 and is the older image, deprecated first.
