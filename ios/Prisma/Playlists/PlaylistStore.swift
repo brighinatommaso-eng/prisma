@@ -413,6 +413,14 @@ final class PlaylistStore {
         playback.play(playlistTracks: tracks, startingAt: offset)
     }
 
+    /// Casuale on a playlist: the engine picks the first track as well as the order.
+    func playShuffled(_ playlist: Playlist) {
+        playback.playShuffled(
+            trackIDs: entries(of: playlist).compactMap(\.track?.serverID),
+            source: "playlist-\(playlist.id.uuidString)"
+        )
+    }
+
     // MARK: - Favourites
 
     /// Preferiti is a collection of its own: a `FavouriteTrack` keyed by video id,

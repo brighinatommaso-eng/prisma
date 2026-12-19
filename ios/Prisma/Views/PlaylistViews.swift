@@ -500,12 +500,10 @@ struct PlaylistDetailView: View {
                 presenter.sourceName = data.name
                 play(fromEntryAt: first)
             } onShuffle: {
-                // Starts shuffled: shuffle on first, so the new queue is built
-                // shuffled from a random playable entry.
-                guard let start = playable.randomElement() else { return }
-                playback.setShuffle(true)
+                // The smart shuffle chooses the first track too, so none is picked here.
+                guard let playlist = ModelLookup.playlist(playlistID, in: context) else { return }
                 presenter.sourceName = data.name
-                play(fromEntryAt: start)
+                store.playShuffled(playlist)
             }
             .padding(.top, 20)
         }
@@ -968,9 +966,8 @@ struct PlayShufflePair: View {
 }
 
 /// Riproduci and Casuale over a list of tracks, in the order given: the queue is
-/// the downloaded ones among them. Riproduci turns shuffle off and starts at the
-/// first; Casuale turns shuffle on first, so the queue is built shuffled from a
-/// random one.
+/// the ones that can play now. Riproduci turns shuffle off and starts at the
+/// first; Casuale hands the list to `PlaybackEngine.playShuffled`.
 struct PlayShuffleButtons: View {
     let tracks: [TrackRowData]
     let sourceName: String
@@ -995,11 +992,9 @@ struct PlayShuffleButtons: View {
             presenter.sourceName = sourceName
             playback.play(playlistTracks: live, startingAt: first)
         } onShuffle: {
-            let live = ModelLookup.tracks(ids, in: context)
-            guard let start = live.indices.filter({ playback.canPlayNow(live[$0]) }).randomElement() else { return }
-            playback.setShuffle(true)
+            // The engine reads the tracks back and picks the first one itself.
             presenter.sourceName = sourceName
-            playback.play(playlistTracks: live, startingAt: start)
+            playback.playShuffled(trackIDs: ids, source: "list-\(sourceName)")
         }
     }
 }
