@@ -2,6 +2,9 @@ import Foundation
 import XCTest
 @testable import PrismaLogic
 
+// macOS also has a QuickDraw RGBColor, which XCTest brings into scope.
+private typealias RGBColor = PrismaLogic.RGBColor
+
 final class ThemeLogicTests: XCTestCase {
     private func rgb(_ hex: String) throws -> RGBColor {
         try XCTUnwrap(RGBColor(hex: hex), hex)
