@@ -5,6 +5,8 @@ struct RootView: View {
     let model: AppModel
 
     @Environment(\.scenePhase) private var scenePhase
+    /// The window's scheme, handed to the player: see `FullPlayerView.appScheme`.
+    @Environment(\.colorScheme) private var colorScheme
     @State private var presenter = PlayerPresenter()
 
     var body: some View {
@@ -27,8 +29,9 @@ struct RootView: View {
                     NavigationStack { tabRoot(SettingsView()) }
                 }
             }
+            .modifier(MiniPlayerAccessory())
             .fullScreenCover(isPresented: $presenter.isPresented) {
-                FullPlayerView()
+                FullPlayerView(appScheme: colorScheme)
                     .tint(PrismaColor.accent)
                     .environment(model.settings)
                     .environment(services.downloads)
@@ -126,17 +129,9 @@ struct RootView: View {
         }
     }
 
-    /// A tab's root screen: the screen background behind it, and the mini-player
-    /// above the tab bar.
-    ///
-    /// The mini-player shrinks the safe area of the screen beneath it so the last row
-    /// of a list scrolls clear of it. Applied inside each NavigationStack: outside,
-    /// the inset stops at the navigation stack (a UIKit container) and never reaches
-    /// the List, which is how build 8 drew the bar over the last row. When nothing
-    /// is loaded MiniPlayerView renders no view, so the inset is zero.
+    /// A tab's root screen, on the screen background.
     private func tabRoot<Content: View>(_ content: Content) -> some View {
         content
-            .miniPlayerInset()
             .themedScreenBackground()
     }
 }

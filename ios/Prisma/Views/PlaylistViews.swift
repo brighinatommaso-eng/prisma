@@ -21,29 +21,26 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// A heart that adds the track to Preferiti or takes it out, with the whole
-/// `hitSize` area tappable (a plain button otherwise responds only on the drawn
-/// glyph).
+/// A heart that adds the track to Preferiti or takes it out, with the whole 44 pt
+/// square tappable (a plain button otherwise responds only on the drawn glyph). The
+/// glyph scales with Dynamic Type.
 ///
 /// Takes a draft rather than an id: a favourite is keyed by the video id and needs
 /// no track, so this works on a search result that is in no library at all.
 struct FavouriteButton: View {
     let draft: FavouriteDraft
     let isFavourite: Bool
-    var hitSize = CGSize(width: 44, height: 44)
-    var glyphSize: CGFloat = 19
 
     @Environment(PlaylistStore.self) private var store
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         Button {
             store.toggleFavourite(draft)
         } label: {
             Image(systemName: isFavourite ? "heart.fill" : "heart")
-                .font(.system(size: glyphSize, weight: .medium))
-                .foregroundStyle(isFavourite ? ink.favourite : ink.secondary)
-                .frame(width: hitSize.width, height: hitSize.height)
+                .font(PrismaFont.glyph)
+                .foregroundStyle(isFavourite ? PrismaColor.heart : PrismaColor.secondary)
+                .frame(minWidth: RowMetrics.touchTarget, minHeight: RowMetrics.touchTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -361,8 +358,6 @@ struct PlaylistDetailView: View {
             }
             Button("Annulla", role: .cancel) {}
         }
-        // Pushed inside a tab, so it needs the mini player inset itself.
-        .miniPlayerInset()
         .themedScreenBackground()
     }
 

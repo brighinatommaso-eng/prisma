@@ -503,11 +503,11 @@ struct QueueRowData: Identifiable, Equatable {
         case .onPhone:
             return nil
         case .onServer:
-            return server.mayStream ? nil : "Solo sul server, non raggiungibile"
+            return server.mayStream ? nil : "solo sul server, non raggiungibile"
         case .nowhere:
-            return "Non è sul telefono né sul server"
+            return "non è sul telefono né sul server"
         case .gone:
-            return "Non più in libreria"
+            return "non più in libreria"
         }
     }
 }

@@ -44,8 +44,9 @@ struct CoverPlaceholder: View {
     }
 }
 
-/// The field behind the player's cover. It fills the space it is given, and its last
-/// `hemHeight` is the hem: three wavy edges, one under the other.
+/// The hem under the player's field: three wavy edges, one under the other, the
+/// front one in the field's own colour so it carries on from the flat colour above.
+/// Give it `hemHeight`; below the edges it is clear.
 struct CoverFieldView: View {
     static let hemHeight: CGFloat = 56
 
@@ -64,13 +65,12 @@ struct CoverFieldView: View {
     }
 
     private func band(downTo edge: Double, phase: Double, in size: CGSize) -> Path {
-        let base = Double(size.height - Self.hemHeight) + edge
-        return Path { path in
+        Path { path in
             path.move(to: .zero)
             for step in 0...48 {
                 let t = Double(step) / 48
                 let wave = sin((t * 2.6 + phase) * 2 * .pi) + 0.22 * sin((t * 1.3 + phase) * 2 * .pi)
-                path.addLine(to: CGPoint(x: t * Double(size.width), y: base + 8.5 * wave))
+                path.addLine(to: CGPoint(x: t * Double(size.width), y: edge + 8.5 * wave))
             }
             path.addLine(to: CGPoint(x: size.width, y: 0))
             path.closeSubpath()
