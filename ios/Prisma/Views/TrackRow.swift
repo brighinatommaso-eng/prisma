@@ -305,7 +305,7 @@ struct TrackStatus: Equatable {
             let fraction = DownloadProgress.fraction(of: data, in: downloads)
             return TrackStatus(
                 symbol: .progress(fraction),
-                words: fraction.map { "download \(Int(($0 * 100).rounded()))%" } ?? "download"
+                words: fraction.map { "download \(Int(($0 * 100).rounded()))%" } ?? "download in corso"
             )
         case .queued:
             return TrackStatus(symbol: .queued, words: "in coda")
