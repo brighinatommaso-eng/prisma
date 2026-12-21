@@ -21,27 +21,18 @@ enum DemusFile {
     }
 }
 
-/// "Importa da Demus", in Libreria → Playlist, under Nuova playlist: opens the file
+/// "Importa da Demus", in Libreria → Playlist, beside Nuova playlist: opens the file
 /// picker and hands what was picked to `DemusImporter`. The preview that follows is
 /// `RootView`'s sheet, the same one a file opened from another app gets.
 struct DemusImportButton: View {
     @Environment(DemusImporter.self) private var importer
-    @Environment(\.prismaInk) private var ink
 
     @State private var picking = false
 
     var body: some View {
-        Button {
+        CapsuleButton(title: "Importa da Demus", systemImage: "square.and.arrow.down", font: PrismaFont.action) {
             picking = true
-        } label: {
-            Label("Importa da Demus", systemImage: "square.and.arrow.down")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ink.accentText)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .prismaRow()
         .fileImporter(isPresented: $picking, allowedContentTypes: DemusFile.pickerTypes) { result in
             switch result {
             case .success(let url):
@@ -92,29 +83,33 @@ struct DemusImportSheet: View {
                     EmptyView()
                 case .parsing(let fileName):
                     Section {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Spacing.m) {
                             ProgressView()
+                                .tint(PrismaColor.secondary)
                             Text("Lettura di “\(fileName)” sul server…")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(PrismaFont.field)
+                                .foregroundStyle(PrismaColor.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(minHeight: 44)
+                        .accessibilityElement(children: .combine)
                     } footer: {
                         Text("Il server legge soltanto il file: finché non tocchi Importa non cambia nulla, né qui né lì.")
                     }
+                    .prismaGroup()
                 case .failed(let error):
                     Section {
                         ProblemBlock(error: error)
                     } footer: {
                         Text("Non è stato importato nulla.")
                     }
+                    .prismaGroup()
                 case .preview:
                     if let preview {
                         content(preview, space: space)
                     }
                 }
             }
+            .prismaGroupedList()
             .navigationTitle("Importa da Demus")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -162,21 +157,22 @@ struct DemusImportSheet: View {
     @ViewBuilder
     private func content(_ preview: DemusPreviewData, space: DemusSpace?) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(preview.name)
-                    .font(.headline)
+                    .font(PrismaFont.field.weight(.semibold))
+                    .foregroundStyle(PrismaColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(Formatting.trackCount(preview.songCount) + " · " + preview.totalDuration)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, Spacing.xs)
             .accessibilityElement(children: .combine)
 
             if preview.trackCount == 0 {
                 Text("Il file non contiene nessun brano, quindi non c'è niente da importare.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.field)
+                    .foregroundStyle(PrismaColor.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 FieldRow(label: "Già nei preferiti", value: Self.share(preview.alreadyFavourite, of: preview.trackCount))
@@ -191,12 +187,13 @@ struct DemusImportSheet: View {
                 }
                 if preview.repeated > 0 {
                     Text(Self.repeated(preview.repeated, distinct: preview.trackCount))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(PrismaColor.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+        .prismaGroup()
 
         if preview.trackCount > 0, let existing = preview.existing {
             Section {
@@ -219,6 +216,7 @@ struct DemusImportSheet: View {
                     Text("Ci sono \(existing.sameNameCount) playlist con questo nome: l'aggiornamento va nella prima dell'elenco in Libreria.")
                 }
             }
+            .prismaGroup()
         }
 
         if preview.trackCount > 0 {
@@ -242,26 +240,29 @@ struct DemusImportSheet: View {
         return Button {
             choice = value
         } label: {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17))
-                    .frame(width: 26)
-                    .padding(.top, 2)
+                    .font(PrismaFont.field)
+                    .foregroundStyle(PrismaColor.accent)
+                    .frame(minWidth: 26)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(PrismaFont.field.weight(.semibold))
+                        .foregroundStyle(PrismaColor.text)
                     Text(explanation)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(PrismaColor.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isChosen ? Color.accentColor : Color.secondary)
-                    .padding(.top, 2)
+                    .font(PrismaFont.field)
+                    .foregroundStyle(isChosen ? PrismaColor.accent : PrismaColor.glyph)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 50)
+            .padding(.vertical, Spacing.xs)
+            .frame(minHeight: RowMetrics.button)
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -382,40 +383,38 @@ struct ImportProgressLine: View {
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
     @Environment(DemusImporter.self) private var importer
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         let resumesAt = queueResumesAt
         // Tracks still to arrive, and the chain that fetches them has nobody to ask.
         let unreachable = !data.isFinished && acquisitions.isWaitingForServer
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Spacing.m) {
+                // In the cover's column, so the words line up with the titles below.
                 icon(resting: resumesAt != nil, unreachable: unreachable)
-                    .frame(width: 22, height: 22)
+                    .frame(width: CoverSize.row)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(ImportText.headline(data))
                         // The count changes under the eye; its digits keep their width.
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(ink.primary)
+                        .font(PrismaFont.rowTitle.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(PrismaColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail = ImportText.detail(data, queueResumesAt: resumesAt, serverUnreachable: unreachable) {
                         Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(ink.secondary)
+                            .font(PrismaFont.detail)
+                            .foregroundStyle(PrismaColor.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if data.isFinished {
+                        DismissLink { importer.forget([data.id]) }
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 12)
-            .padding(.bottom, data.isFinished ? 0 : 12)
-            .accessibilityElement(children: .combine)
-
-            if data.isFinished {
-                DismissLink { importer.forget([data.id]) }
-                    .padding(.leading, 34)
-            }
+            .padding(.top, Spacing.l)
+            .padding(.bottom, Spacing.s)
+            .accessibilityElement(children: .contain)
         }
     }
 
@@ -430,19 +429,19 @@ struct ImportProgressLine: View {
     @ViewBuilder
     private func icon(resting: Bool, unreachable: Bool) -> some View {
         if data.isFinished {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 15))
-                .foregroundStyle(ink.favourite)
+            Image(systemName: "exclamationmark.triangle")
+                .font(PrismaFont.rowTitle)
+                .foregroundStyle(PrismaColor.error)
         } else if unreachable {
-            Image(systemName: "pause.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.secondary)
+            Image(systemName: "externaldrive.badge.xmark")
+                .font(PrismaFont.rowTitle)
+                .foregroundStyle(PrismaColor.secondary)
         } else if resting {
             Image(systemName: "clock")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(ink.secondary)
+                .font(PrismaFont.rowTitle)
+                .foregroundStyle(PrismaColor.secondary)
         } else {
-            ProgressRing(fraction: Double(data.done) / Double(max(1, data.total)), color: ink.accent, side: 18)
+            ProgressRing(fraction: Double(data.done) / Double(max(1, data.total)), color: PrismaColor.accent)
         }
     }
 }

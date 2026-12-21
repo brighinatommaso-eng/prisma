@@ -13,14 +13,13 @@ struct SearchView: View {
 /// of its own, with the playlist as the place a chosen result also goes.
 ///
 /// Presented rather than switched to, so the playlist is still underneath when it
-/// closes. The theme is applied here again because a sheet is a presentation of its
-/// own: the ink, the background and the colour scheme the tab gets from `RootView`.
+/// closes. The background and the tint are applied here again because a sheet is a
+/// presentation of its own.
 struct PlaylistSearchSheet: View {
     /// By id: the sheet stays up while the playlist changes behind it, and says so if
     /// it is deleted meanwhile.
     let playlistID: UUID
 
-    @Environment(ThemeEngine.self) private var theme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -33,8 +32,7 @@ struct PlaylistSearchSheet: View {
                     }
                 }
         }
-        .prismaInk()
-        .preferredColorScheme(theme.resolved.surface.colorScheme)
+        .tint(PrismaColor.accent)
     }
 }
 
@@ -44,8 +42,8 @@ struct PlaylistSearchSheet: View {
 /// in the library plays, one that is not asks where to keep it (Telefono, Server,
 /// Entrambi) and acquires it. Over a playlist, two things change and nothing else.
 /// The chosen result also goes into that playlist — the destination sheet writes
-/// the slot at the tap, then starts the acquisition. And the plus, which in the tab
-/// puts a result in Preferiti, there puts it in the playlist *and* in Preferiti,
+/// the slot at the tap, then starts the acquisition. And the row's one action on
+/// the right is a plus that puts the result in the playlist *and* in Preferiti,
 /// downloading nothing: the one way to fill a playlist with tracks that are not
 /// fetched yet.
 struct SearchScreen: View {
@@ -53,14 +51,13 @@ struct SearchScreen: View {
     let playlistID: UUID?
 
     @Environment(AppSettings.self) private var settings
-    @Environment(\.prismaInk) private var ink
     @State private var model = SearchModel()
     /// Favourites, playlists and downloads refer to tracks in the local library, so
     /// a result offers them only once its video id is in the library.
     @Query private var libraryTracks: [StoredTrack]
     /// Results already being acquired, so a second tap cannot queue them again.
     @Query private var acquisitions: [PendingAcquisition]
-    /// Preferiti, so the plus knows whether it would add or remove.
+    /// Preferiti, so the long press knows whether it would add or remove.
     @Query private var favourites: [FavouriteTrack]
     /// Over a playlist, what it already holds. The tab queries them too — a query
     /// cannot be left out conditionally — and the projection ignores them there.
@@ -79,29 +76,18 @@ struct SearchScreen: View {
         )
 
         List {
-            SearchField(query: $model.query) {
-                model.search(settings: settings)
-            }
-            .padding(.top, 4)
-            .padding(.bottom, 10)
-            .prismaRow()
-            .listRowSeparator(.hidden)
-
             if playlistID != nil {
                 if index.playlist == nil {
                     ProblemBlock("Questa playlist non esiste più, quindi i brani scelti qui non entrano in nessuna playlist: questa ricerca funziona come quella della scheda Cerca.")
                         .prismaRow()
-                        .listRowSeparator(.hidden)
                 }
                 // What the last addition did, and anything that went wrong with it,
                 // where the tap happened rather than behind the sheet.
                 PlaylistStoreMessages()
-                    .listRowSeparator(.hidden)
             }
 
             AcquisitionCoordinatorError()
                 .prismaRow()
-                .listRowSeparator(.hidden)
 
             switch model.state {
             case .idle:
@@ -111,20 +97,19 @@ struct SearchScreen: View {
                     message("Cerca un brano, un artista o un album.")
                 }
             case .loading:
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.s) {
                     ProgressView()
-                        .tint(ink.secondary)
+                        .tint(PrismaColor.secondary)
                     Text("Ricerca in corso…")
-                        .font(.footnote)
-                        .foregroundStyle(ink.secondary)
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(PrismaColor.secondary)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: RowMetrics.touchTarget)
+                .accessibilityElement(children: .combine)
                 .prismaRow()
-                .listRowSeparator(.hidden)
             case .failed(let error):
                 ProblemBlock("La ricerca non è riuscita. " + PlainLanguage.message(for: error))
                     .prismaRow()
-                    .listRowSeparator(.hidden)
             case .loaded(let results):
                 let songs = results.response.value
                 if songs.isEmpty {
@@ -147,6 +132,13 @@ struct SearchScreen: View {
             }
         }
         .prismaList()
+        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Brano, artista o album")
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        // On Return, as before: a search is a request to the server, not a filter.
+        .onSubmit(of: .search) {
+            model.search(settings: settings)
+        }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(index.playlist.map { "Aggiungi a “\($0.name)”" } ?? "Cerca")
         .navigationBarTitleDisplayMode(playlistID == nil ? .automatic : .inline)
@@ -154,61 +146,22 @@ struct SearchScreen: View {
 
     private func message(_ text: String) -> some View {
         Text(text)
-            .font(.subheadline)
-            .foregroundStyle(ink.secondary)
-            .padding(.vertical, 12)
+            .font(PrismaFont.rowTitle)
+            .foregroundStyle(PrismaColor.secondary)
+            .padding(.vertical, Spacing.m)
             .prismaRow()
-            .listRowSeparator(.hidden)
     }
 }
 
-/// Prototype `.sfield`: a glass capsule with the magnifier. Searches on Return.
-private struct SearchField: View {
-    @Binding var query: String
-    let onSubmit: () -> Void
-
-    @Environment(\.prismaInk) private var ink
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(ink.secondary)
-                .accessibilityHidden(true)
-            TextField("Brano, artista o album", text: $query)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .onSubmit(onSubmit)
-                .foregroundStyle(ink.primary)
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(ink.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Cancella la ricerca")
-            }
-        }
-        .font(.subheadline)
-        .padding(.leading, 16)
-        .padding(.trailing, query.isEmpty ? 16 : 2)
-        .frame(height: 46)
-        .prismaGlass(Capsule())
-    }
-}
-
-/// A search result: the plus, which adds it to Preferiti and downloads nothing, and
-/// the download button, which asks where the copy should go and then acquires it.
+/// A search result. Titles take the whole width: no duration, and one action on
+/// the right — the state symbol every track row has, or over a playlist (`playlist`
+/// set) a plus that adds to the playlist and to Preferiti, downloading nothing, and
+/// turns into a check once the playlist holds the track. Preferito lives in the long
+/// press and the leading swipe, as on every other row.
 ///
-/// Over a playlist (`playlist` set) the plus adds to the playlist and to Preferiti,
-/// still downloading nothing, and turns into a check once the playlist holds the
-/// track; the destination sheet also puts the track in the playlist. Everything
-/// else — the tap, the long press on a library result, the state icon — is the
-/// tab's row unchanged.
+/// A result in the library is the shared track row. One that is not has a row of
+/// its own: tapping asks where to keep it and never plays, and its long press holds
+/// only what needs no library track — Preferito and Scarica….
 ///
 /// The only `@State` is the destination sheet, and it changes on a tap and never on
 /// its own. That matters because `RemoteImage` reports a failure whenever the
@@ -226,63 +179,30 @@ private struct SongRow: View {
     let playlist: PlaylistSlotTarget?
 
     @Environment(PlaylistStore.self) private var store
+    @Environment(AcquisitionCoordinator.self) private var acquisitions
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
 
     /// By value, so it stays up while the library changes behind it.
     @State private var destination: AcquisitionRequest?
 
     var body: some View {
-        let subtitle = [membership, song.artist, song.album].compactMap { $0 }.joined(separator: " · ")
         Group {
             if let localTrack {
-                // In the library: the shared track row, so a result already on the
-                // phone plays on tap and the long press offers everything it offers
-                // elsewhere. The plus sits beside the usual state icon.
-                TrackRow(data: localTrack, subtitle: subtitle, showsDuration: false) {
-                    thumbnail
-                } trailing: {
-                    HStack(spacing: 0) {
-                        plus
+                if let playlist {
+                    TrackRow(data: localTrack, artistLine: artistLine, note: membership, showsDuration: false) {
+                        thumbnail
+                    } trailing: {
+                        playlistPlus(playlist)
+                    }
+                } else {
+                    TrackRow(data: localTrack, artistLine: artistLine, showsDuration: false) {
+                        thumbnail
+                    } trailing: {
                         TrackStateSlot(data: localTrack)
                     }
                 }
             } else {
-                // Not in the library: tapping asks where to keep it, and never plays.
-                // No long-press menu: every item there acts on a library track.
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 0) {
-                        Button {
-                            destination = request
-                        } label: {
-                            HStack(spacing: 13) {
-                                thumbnail
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(song.title ?? "Senza titolo")
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(ink.primary)
-                                        .lineLimit(1)
-                                    Text(pending.map { AcquisitionText.phase(of: $0) } ?? subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(ink.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .frame(minHeight: 62)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(pending == nil ? "Scegli dove scaricare il brano" : "")
-
-                        plus
-                        AcquisitionStateIcon(record: pending) { destination = request }
-                            .padding(.trailing, -10)
-                    }
-                    if let pending, pending.stage == .failed {
-                        AcquisitionProblem(record: pending)
-                    }
-                }
+                remoteRow
             }
         }
         .sheet(item: $destination) { request in
@@ -290,20 +210,100 @@ private struct SongRow: View {
         }
     }
 
-    /// Over a playlist, where the result already is, so the line says it before the
-    /// plus does. The tab says nothing: the heart is its marker.
-    private var membership: String? {
-        guard let playlist else { return nil }
-        if playlist.holdsTrack { return "Già in questa playlist" }
-        return isFavourite ? "Nei preferiti" : nil
+    /// Not in the library: the same layout as a track row, drawn from the result.
+    private var remoteRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button {
+                    destination = request
+                } label: {
+                    HStack(spacing: Spacing.m) {
+                        thumbnail
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title ?? "Senza titolo")
+                                .font(PrismaFont.rowTitle)
+                                .foregroundStyle(PrismaColor.text)
+                                .adaptiveLineLimit()
+                            RowSubtitle(artist: artistLine, state: remoteState)
+                        }
+                        Spacer(minLength: Spacing.s)
+                    }
+                    .padding(.vertical, 6)
+                    .frame(minHeight: RowMetrics.track)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(pending == nil ? "Scegli dove scaricare il brano" : "")
+                // What the long press and the swipe offer, for VoiceOver's Actions.
+                .accessibilityActions {
+                    favouriteButton
+                    if pending == nil {
+                        Button("Scarica…") { destination = request }
+                    }
+                }
+
+                if let playlist {
+                    playlistPlus(playlist)
+                } else {
+                    AcquisitionStateIcon(record: pending) { destination = request }
+                }
+            }
+            if let pending, pending.stage == .failed {
+                AcquisitionProblem(record: pending)
+            }
+        }
+        .contextMenu {
+            favouriteButton
+            if pending == nil {
+                Button {
+                    destination = request
+                } label: {
+                    Label("Scarica…", systemImage: "arrow.down.circle.dotted")
+                }
+            }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            favouriteButton
+                .tint(.pink)
+        }
     }
 
-    @ViewBuilder
-    private var plus: some View {
-        if let playlist {
-            playlistPlus(playlist)
-        } else {
-            favouritePlus
+    /// "artist · album", or nil when the result names neither.
+    private var artistLine: String? {
+        let line = [song.artist, song.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
+    }
+
+    /// A result outside the library is normal when nothing is happening to it, so
+    /// it says nothing then; the chain says where it is while it runs.
+    private var remoteState: String? {
+        var words: [String] = []
+        if let pending {
+            if AcquisitionText.isWaitingForServer(pending, pollFailures: acquisitions.pollFailures) {
+                words.append("in attesa del server")
+            } else {
+                words.append(AcquisitionText.rowState(of: pending))
+            }
+        }
+        if let membership {
+            words.append(membership)
+        }
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
+
+    /// Over a playlist, whether the result is already there. The tab says nothing.
+    private var membership: String? {
+        guard let playlist else { return nil }
+        if playlist.holdsTrack { return "già in questa playlist" }
+        return isFavourite ? "nei preferiti" : nil
+    }
+
+    private var favouriteButton: some View {
+        Button {
+            store.toggleFavourite(draft)
+        } label: {
+            Label(isFavourite ? "Rimuovi dai preferiti" : "Preferito",
+                  systemImage: isFavourite ? "heart.slash" : "heart")
         }
     }
 
@@ -315,31 +315,15 @@ private struct SongRow: View {
             store.add([draft], to: stored)
         } label: {
             Image(systemName: playlist.holdsTrack ? "checkmark" : "plus")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(playlist.holdsTrack ? ink.accentText : ink.secondary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .font(PrismaFont.glyph)
+                .foregroundStyle(playlist.holdsTrack ? PrismaColor.glyph : PrismaColor.text)
+                .modifier(SymbolFrame())
         }
         .buttonStyle(.borderless)
         .disabled(playlist.holdsTrack)
         .accessibilityLabel(playlist.holdsTrack
             ? "Già in “\(playlist.playlistName)”"
             : "Aggiungi a “\(playlist.playlistName)” e ai preferiti, senza scaricare")
-    }
-
-    /// Adds the result to Preferiti immediately, and downloads nothing.
-    private var favouritePlus: some View {
-        Button {
-            store.toggleFavourite(draft)
-        } label: {
-            Image(systemName: isFavourite ? "heart.fill" : "plus")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(isFavourite ? ink.favourite : ink.secondary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(isFavourite ? "Rimuovi dai preferiti" : "Aggiungi ai preferiti")
     }
 
     private var draft: FavouriteDraft {
@@ -369,8 +353,7 @@ private struct SongRow: View {
     }
 }
 
-/// Prototype `.rthumb`: 46 pt, radius 10, with what went wrong with the image under
-/// it.
+/// The 44 pt result artwork, with what went wrong with the image under it.
 ///
 /// The artwork failure lives here, at the bottom of the row rather than at the top,
 /// because `RemoteImage` writes it from its own `.task`: whenever the network
@@ -389,13 +372,13 @@ private struct SearchThumbnail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RemoteImage(client: client, reference: reference, side: 46, failure: $failure)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            RemoteImage(client: client, reference: reference, side: CoverSize.row, failure: $failure)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.cover))
             if let problem {
                 ProblemBlock(error: problem)
             }
         }
-        .padding(.vertical, 8)
+        .accessibilityHidden(problem == nil)
     }
 
     /// Search artwork comes from YouTube's image servers, not the Prisma backend, so a

@@ -117,11 +117,11 @@ enum PlainLanguage {
 
 // MARK: - Problem
 
-/// A problem stated in full, in plain language, with a warning icon.
+/// Prototype `.pb`: a problem stated in full, in plain language, after a warning
+/// icon in the error colour. The words stay in the text colour, so they read at AA
+/// on every surface.
 struct ProblemBlock: View {
     let text: String
-
-    @Environment(\.prismaInk) private var ink
 
     init(_ text: String) {
         self.text = text
@@ -136,123 +136,12 @@ struct ProblemBlock: View {
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(ink.favourite)
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(PrismaColor.error)
         }
-        .font(.footnote.weight(.medium))
-        .foregroundStyle(ink.primary)
-        .padding(.vertical, 6)
-    }
-}
-
-// MARK: - Download state as an icon
-
-/// Prototype `.state`: equaliser for the playing track, an accent check when
-/// downloaded, a dimmed arrow when not, a ring while downloading. No words; the
-/// accessibility label says the state.
-struct DownloadStateIcon: View {
-    let data: TrackRowData
-
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(PlaybackEngine.self) private var playback
-    @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
-
-    var body: some View {
-        content
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if playback.currentTrackID == data.id {
-            EqualizerBars(isAnimating: playback.isPlaying)
-        } else if downloads.preflights[data.id] != nil {
-            ProgressRing(fraction: nil, color: ink.accent, side: 18)
-                .accessibilityLabel("Verifica del server in corso")
-        } else {
-            switch data.downloadState {
-            case .downloaded:
-                Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(ink.accent)
-                    .accessibilityLabel("Scaricato")
-            case .downloading:
-                ProgressRing(fraction: DownloadProgress.fraction(of: data, in: downloads), color: ink.accent, side: 18)
-            case .queued:
-                Image(systemName: "clock")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(ink.secondary)
-                    .accessibilityLabel("In coda")
-            case .notDownloaded, .cancelled:
-                if data.presence == .inLibrary {
-                    Button {
-                        download()
-                    } label: {
-                        Image(systemName: "arrow.down.to.line")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(ink.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Scarica")
-                } else {
-                    // The server has no file to serve for this track, so there is no
-                    // download to offer here: Preferiti asks the server for it again,
-                    // with a destination, and shows the same dashed ring while it is
-                    // nowhere.
-                    Image(systemName: "circle.dashed")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .accessibilityLabel("Non scaricato: scaricalo dai Preferiti")
-                }
-            case .failed:
-                if data.presence == .inLibrary, data.isWaitingForServer {
-                    // Stopped by the server being away, and started again when it
-                    // is back: standing still, not failed. Tapping tries now.
-                    Button {
-                        download()
-                    } label: {
-                        Image(systemName: "pause.fill")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(ink.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("In attesa: il server non è raggiungibile. Riprova ora")
-                } else if data.presence == .inLibrary {
-                    Button {
-                        download()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(ink.favourite)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Download non riuscito. Riprova")
-                } else {
-                    // Retrying would ask the server for a file it no longer has.
-                    Image(systemName: "circle.dashed")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .accessibilityLabel("Non scaricato: scaricalo dai Preferiti")
-                }
-            }
-        }
-    }
-}
-
-extension DownloadStateIcon {
-    /// The arrow and the retry button act on the track the store has now, read back
-    /// by id: the icon was drawn from values, possibly a moment ago.
-    fileprivate func download() {
-        guard let track = ModelLookup.track(data.id, in: context) else { return }
-        downloads.download(track)
+        .font(PrismaFont.detail)
+        .foregroundStyle(PrismaColor.text)
+        .padding(.vertical, Spacing.s)
     }
 }
 

@@ -12,8 +12,8 @@ struct PlaylistPlacement: Equatable {
 }
 
 /// The one row for a track, on every screen: Preferiti, playlists, Cerca and
-/// Download. The prototype's `.trk`: leading slot, title and subtitle, duration, and
-/// the trailing state slot, with any problem in plain language under it.
+/// Download. Leading slot, title, artist and state, the state symbol and the
+/// duration, with any problem in plain language under it.
 ///
 /// Takes a `TrackRowData`, never a `StoredTrack`: its screen read the store once and
 /// handed down values (see `Projection`). The row may not have a library track at
@@ -30,12 +30,23 @@ struct PlaylistPlacement: Equatable {
 /// downloaded, because the user picks where the copy goes, and a track that cannot
 /// be played says why instead of doing nothing.
 ///
+/// The second line is the artist, then the state only when it is not the normal one
+/// (see `TrackStatus`). A screen that passes `subtitle` replaces that line.
+///
 /// The long-press menu and the swipes come from `TrackMenu`, so every screen offers
 /// the same actions. A screen chooses only what the row shows (leading and trailing
 /// slots, subtitle) and, through `play`, which queue playback starts; without it the
 /// queue is the track's album.
 struct TrackRow<Leading: View, Trailing: View>: View {
     let data: TrackRowData
+    /// Where the row sits, "3 di 53", for VoiceOver only.
+    let position: String?
+    /// In place of the artist, e.g. "artist · album" in Cerca.
+    let artistLine: String?
+    /// After the state, e.g. "già in questa playlist".
+    let note: String?
+    /// In place of the state's own words, e.g. "annullato" in Download.
+    let stateWords: String?
     let subtitle: String?
     let subtitleLineLimit: Int
     let showsDuration: Bool
@@ -49,8 +60,10 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     @Environment(PlaybackEngine.self) private var playback
     @Environment(PlayerPresenter.self) private var presenter
     @Environment(ServerReachability.self) private var reachability
+    @Environment(AcquisitionCoordinator.self) private var acquisitions
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
+    /// One column for every duration, so they line up down the list.
+    @ScaledMetric(relativeTo: .footnote) private var durationWidth: CGFloat = 36
 
     /// The destination sheet, by value: it stays up by itself while the library
     /// changes behind it.
@@ -58,6 +71,10 @@ struct TrackRow<Leading: View, Trailing: View>: View {
 
     init(
         data: TrackRowData,
+        position: String? = nil,
+        artistLine: String? = nil,
+        note: String? = nil,
+        stateWords: String? = nil,
         subtitle: String? = nil,
         subtitleLineLimit: Int = 1,
         showsDuration: Bool = true,
@@ -68,6 +85,10 @@ struct TrackRow<Leading: View, Trailing: View>: View {
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.data = data
+        self.position = position
+        self.artistLine = artistLine
+        self.note = note
+        self.stateWords = stateWords
         self.subtitle = subtitle
         self.subtitleLineLimit = subtitleLineLimit
         self.showsDuration = showsDuration
@@ -79,36 +100,54 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     }
 
     var body: some View {
+        let status = TrackStatus(data, server: server, downloads: downloads, playback: playback, pollFailures: acquisitions.pollFailures)
+        let isCurrent = playback.currentTrackID == data.id
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 0) {
                 Button(action: tap) {
-                    HStack(spacing: 13) {
+                    HStack(spacing: Spacing.m) {
                         leading
-                        VStack(alignment: .leading, spacing: 1) {
+                            .opacity(status.isDimmed ? 0.45 : 1)
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(data.title)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(ink.primary)
-                                .lineLimit(1)
-                            if let subtitle, !subtitle.isEmpty {
-                                Text(subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(ink.secondary)
-                                    .lineLimit(subtitleLineLimit)
+                                .font(isCurrent ? PrismaFont.rowTitle.weight(.medium) : PrismaFont.rowTitle)
+                                .foregroundStyle(isCurrent ? PrismaColor.accent : status.isDimmed ? PrismaColor.secondary : PrismaColor.text)
+                                .adaptiveLineLimit()
+                            if let subtitle {
+                                if !subtitle.isEmpty {
+                                    Text(subtitle)
+                                        .font(PrismaFont.detail)
+                                        .foregroundStyle(PrismaColor.secondary)
+                                        .lineLimit(subtitleLineLimit)
+                                }
+                            } else {
+                                RowSubtitle(artist: artistLine ?? data.artist, state: stateLine(status))
                             }
                         }
-                        Spacer(minLength: 0)
-                        if showsDuration {
-                            Text(Formatting.trackTime(data.durationS))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(ink.secondary)
-                        }
+                        Spacer(minLength: Spacing.s)
                     }
-                    .frame(minHeight: 50)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: RowMetrics.track)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(spokenLabel(status))
 
                 trailing
+
+                if showsDuration, data.durationS != nil {
+                    // Part of the tap too, so the whole width of the row plays.
+                    Button(action: tap) {
+                        Text(Formatting.trackTime(data.durationS))
+                            .font(PrismaFont.time)
+                            .foregroundStyle(PrismaColor.secondary)
+                            .frame(minWidth: durationWidth, minHeight: RowMetrics.track, alignment: .trailing)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, Spacing.s)
+                    .accessibilityHidden(true)
+                }
             }
 
             TrackProblems(data: data)
@@ -125,6 +164,23 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     }
 
     private var server: ServerState { ServerState(reachability.isReachable) }
+
+    /// Title, artist, where the track is — "sul telefono" too, which the row shows by
+    /// showing nothing — and the duration.
+    private func spokenLabel(_ status: TrackStatus) -> String {
+        let second = subtitle ?? artistLine ?? data.artist
+        let state = subtitle == nil ? [stateWords ?? status.spoken, note].compactMap { $0 }.joined(separator: ", ") : nil
+        let duration = showsDuration ? Formatting.trackTime(data.durationS) : nil
+        return [position, data.title, second, state, duration]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    private func stateLine(_ status: TrackStatus) -> String? {
+        let words = [stateWords ?? status.words, note].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
 
     private func tap() {
         // The file first, the server second: a downloaded track plays from disk
@@ -167,9 +223,10 @@ struct TrackRow<Leading: View, Trailing: View>: View {
 }
 
 extension TrackRow where Trailing == TrackStateSlot {
-    /// A row with the standard state icon on the right.
+    /// A row with the standard state symbol before the duration.
     init(
         data: TrackRowData,
+        position: String? = nil,
         subtitle: String? = nil,
         placement: PlaylistPlacement? = nil,
         choosesDestination: Bool = false,
@@ -178,25 +235,227 @@ extension TrackRow where Trailing == TrackStateSlot {
     ) {
         self.init(
             data: data,
+            position: position,
             subtitle: subtitle,
             placement: placement,
             choosesDestination: choosesDestination,
             play: play,
             leading: leading
         ) {
-            TrackStateSlot(data: data)
+            TrackStateSlot(data: data, choosesDestination: choosesDestination)
         }
     }
 }
 
-/// The standard trailing slot: the download state icon, its 44 pt hit area reaching
-/// the row's edge.
+/// The one thing a row says about its track beyond title and artist: a symbol, the
+/// words after the artist, and whether the row is dimmed because nothing can play it
+/// now. The normal state, on the phone, has no symbol and no words.
+///
+/// Worked out from the row's values and the services' state, never from a model, by
+/// the row and its symbol alike, so the two always agree.
+struct TrackStatus: Equatable {
+    enum Symbol: Equatable {
+        case none
+        case playing
+        case progress(Double?)
+        case queued
+        case serverOnly
+        case toAcquire
+        case waitingForServer
+        case failed
+    }
+
+    let symbol: Symbol
+    /// After the artist: "solo sul server", "in coda". nil on the phone.
+    let words: String?
+    let isDimmed: Bool
+
+    /// What VoiceOver says for the state, the normal one included.
+    var spoken: String { words ?? "sul telefono" }
+
+    init(symbol: Symbol, words: String?, isDimmed: Bool = false) {
+        self.symbol = symbol
+        self.words = words
+        self.isDimmed = isDimmed
+    }
+
+    init(_ data: TrackRowData, server: ServerState, downloads: DownloadManager, playback: PlaybackEngine, pollFailures: Int) {
+        let base = Self.base(data, server: server, downloads: downloads, pollFailures: pollFailures)
+        // The playing track keeps its words; the bars take the symbol's place.
+        self = playback.currentTrackID == data.id ? TrackStatus(symbol: .playing, words: base.words) : base
+    }
+
+    private static func base(_ data: TrackRowData, server: ServerState, downloads: DownloadManager, pollFailures: Int) -> TrackStatus {
+        if let record = data.acquisition, record.isActive {
+            if AcquisitionText.isWaitingForServer(record, pollFailures: pollFailures) {
+                return TrackStatus(symbol: .waitingForServer, words: "in attesa del server")
+            }
+            return TrackStatus(
+                symbol: .progress(record.stage == .onServer ? record.serverProgress : nil),
+                words: AcquisitionText.rowState(of: record)
+            )
+        }
+        if downloads.preflights[data.id] != nil {
+            return TrackStatus(symbol: .progress(nil), words: "verifica del server")
+        }
+        switch data.downloadState {
+        case .downloaded:
+            return TrackStatus(symbol: .none, words: nil)
+        case .downloading:
+            let fraction = DownloadProgress.fraction(of: data, in: downloads)
+            return TrackStatus(
+                symbol: .progress(fraction),
+                words: fraction.map { "download \(Int(($0 * 100).rounded()))%" } ?? "download"
+            )
+        case .queued:
+            return TrackStatus(symbol: .queued, words: "in coda")
+        case .failed where data.presence == .inLibrary:
+            return data.isWaitingForServer
+                ? TrackStatus(symbol: .waitingForServer, words: "in attesa del server")
+                : TrackStatus(symbol: .failed, words: "non riuscito")
+        case .notDownloaded, .cancelled, .failed:
+            guard data.presence == .inLibrary else {
+                return TrackStatus(symbol: .toAcquire, words: "da scaricare", isDimmed: true)
+            }
+            return server == .unreachable
+                ? TrackStatus(symbol: .serverOnly, words: "server non raggiungibile", isDimmed: true)
+                : TrackStatus(symbol: .serverOnly, words: "solo sul server")
+        }
+    }
+}
+
+/// The standard state symbol, just before the duration: nothing for a track on the
+/// phone, one symbol per meaning otherwise. It draws 24 pt wide and takes touches over
+/// 44. Where a symbol is an action — download, retry, choose where — tapping it does
+/// that.
 struct TrackStateSlot: View {
     let data: TrackRowData
+    /// Preferiti: a track that is not here asks where its copy should go.
+    var choosesDestination = false
+
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(PlaybackEngine.self) private var playback
+    @Environment(ServerReachability.self) private var reachability
+    @Environment(AcquisitionCoordinator.self) private var acquisitions
+    @Environment(\.modelContext) private var context
+
+    /// Its own sheet, by value: opened from this button, it stays up while the row
+    /// behind it changes.
+    @State private var destination: AcquisitionRequest?
 
     var body: some View {
-        DownloadStateIcon(data: data)
-            .padding(.trailing, -10)
+        let server = ServerState(reachability.isReachable)
+        let status = TrackStatus(data, server: server, downloads: downloads, playback: playback, pollFailures: acquisitions.pollFailures)
+        symbol(status.symbol)
+            .sheet(item: $destination) { request in
+                DestinationSheet(request: request, reason: data.favouriteState.reason(title: data.title, server: server))
+            }
+    }
+
+    @ViewBuilder
+    private func symbol(_ symbol: TrackStatus.Symbol) -> some View {
+        switch symbol {
+        case .none:
+            EmptyView()
+        case .playing:
+            EqualizerBars(isAnimating: playback.isPlaying)
+                .modifier(SymbolFrame())
+        case .progress(let fraction):
+            ProgressRing(fraction: fraction, color: PrismaColor.accent)
+                .modifier(SymbolFrame())
+        case .queued:
+            glyph("clock")
+                .modifier(SymbolFrame())
+                .accessibilityLabel("In coda")
+        case .serverOnly:
+            if choosesDestination {
+                action("arrow.down.circle", label: "Scarica: scegli dove tenerlo", perform: chooseDestination)
+            } else {
+                action("arrow.down.circle", label: "Scarica sul telefono", perform: download)
+            }
+        case .toAcquire:
+            if choosesDestination {
+                action("arrow.down.circle.dotted", label: "Scarica: scegli dove tenerlo", perform: chooseDestination)
+            } else {
+                // The server has no file to serve, so there is no download to start
+                // here: Preferiti asks the server for it again, with a destination.
+                glyph("arrow.down.circle.dotted")
+                    .modifier(SymbolFrame())
+                    .accessibilityLabel("Da scaricare: scegli dove tenerlo dai Preferiti")
+            }
+        case .waitingForServer:
+            if data.acquisition?.isActive ?? false {
+                // An acquisition held up by the server: it goes on by itself.
+                glyph("externaldrive.badge.xmark")
+                    .modifier(SymbolFrame())
+                    .accessibilityLabel("In attesa: il server non è raggiungibile")
+            } else {
+                // A device download stopped by the server being away, started again
+                // when it is back. Tapping tries now.
+                action("externaldrive.badge.xmark", label: "In attesa: il server non è raggiungibile. Riprova ora", perform: download)
+            }
+        case .failed:
+            action("arrow.clockwise", label: "Download non riuscito. Riprova", color: PrismaColor.error, perform: download)
+        }
+    }
+
+    private func glyph(_ name: String, color: Color = PrismaColor.secondary) -> some View {
+        Image(systemName: name)
+            .font(PrismaFont.glyph)
+            .foregroundStyle(color)
+    }
+
+    private func action(_ name: String, label: String, color: Color = PrismaColor.secondary, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            glyph(name, color: color)
+                .modifier(SymbolFrame())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(label)
+    }
+
+    private func chooseDestination() {
+        destination = data.acquisitionRequest
+    }
+
+    /// Acts on the track the store has now, read back by id: the symbol was drawn
+    /// from values, possibly a moment ago.
+    private func download() {
+        guard let track = ModelLookup.track(data.id, in: context) else { return }
+        downloads.download(track)
+    }
+}
+
+/// 44 pt of touch around a symbol that takes 24 pt of the row.
+struct SymbolFrame: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(width: RowMetrics.touchTarget, height: RowMetrics.touchTarget)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -10)
+    }
+}
+
+/// A track's cover, or for a favourite with no track the artwork search returned,
+/// loaded the way Cerca loads its thumbnails.
+struct TrackArtwork: View {
+    let data: TrackRowData
+
+    @Environment(AppSettings.self) private var settings
+    /// Read by nothing: the row reports its own problems, and a missing thumbnail is
+    /// already visible as the placeholder. `RemoteImage` needs somewhere to put it.
+    @State private var artworkError: APIError?
+
+    var body: some View {
+        Group {
+            if let url = data.artworkURL, let client = try? settings.makeClient() {
+                RemoteImage(client: client, reference: url, side: CoverSize.row, failure: $artworkError)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.cover))
+            } else {
+                CoverArt(cover: data.cover, side: CoverSize.row, cornerRadius: Radius.cover)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -207,14 +466,14 @@ struct TrackProblems: View {
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(TrackDeletion.self) private var deletion
-    @Environment(\.prismaInk) private var ink
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         if deletion.inProgress.contains(data.id) {
             Text("Eliminazione dal server in corso…")
-                .font(.caption)
-                .foregroundStyle(ink.secondary)
-                .padding(.bottom, 8)
+                .font(PrismaFont.detail)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.bottom, Spacing.s)
         }
         if let problem = deletion.problems[data.id] {
             VStack(alignment: .leading, spacing: 0) {
@@ -226,7 +485,17 @@ struct TrackProblems: View {
             ProblemBlock(error: refusal)
         }
         if data.downloadState == .failed, downloads.preflights[data.id] == nil {
-            ProblemBlock(PlainLanguage.message(for: data.failureCause))
+            VStack(alignment: .leading, spacing: 0) {
+                ProblemBlock(PlainLanguage.message(for: data.failureCause))
+                // Waiting for the server starts again by itself; only a real failure
+                // needs a hand, and only a track the server still has can be fetched.
+                if data.presence == .inLibrary, !data.isWaitingForServer {
+                    TextAction("Riprova") {
+                        guard let track = ModelLookup.track(data.id, in: context) else { return }
+                        downloads.download(track)
+                    }
+                }
+            }
         }
     }
 }
@@ -281,6 +550,11 @@ struct TrackMenu: ViewModifier {
             }
             .swipeActions(edge: .trailing) {
                 trailingSwipes
+            }
+            // The same actions for VoiceOver, which cannot long-press or swipe a row.
+            .accessibilityActions {
+                menuItems
+                transferSwipes
             }
             .sheet(isPresented: $addingToPlaylist) {
                 // By id: the sheet stays up on its own and the row behind it can be
@@ -388,6 +662,11 @@ struct TrackMenu: ViewModifier {
                 removeFromPlaylist(placement)
             }
         }
+        transferSwipes
+    }
+
+    @ViewBuilder
+    private var transferSwipes: some View {
         switch data.downloadState {
         case .queued, .downloading:
             Button("Annulla") {
@@ -475,7 +754,6 @@ struct CollectionMenu: ViewModifier {
     @Environment(DownloadManager.self) private var downloads
     @Environment(TrackDeletion.self) private var deletion
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
 
     @State private var confirmation: DestructiveConfirmation?
 
@@ -483,6 +761,9 @@ struct CollectionMenu: ViewModifier {
         VStack(alignment: .leading, spacing: 0) {
             content
                 .contextMenu {
+                    menuItems
+                }
+                .accessibilityActions {
                     menuItems
                 }
             problems
@@ -544,9 +825,9 @@ struct CollectionMenu: ViewModifier {
         let deleting = members.filter { deletion.inProgress.contains($0.id) }.count
         if deleting > 0 {
             Text(deleting == 1 ? "Eliminazione di 1 brano dal server in corso…" : "Eliminazione di \(deleting) brani dal server in corso…")
-                .font(.caption)
-                .foregroundStyle(ink.secondary)
-                .padding(.top, 8)
+                .font(PrismaFont.detail)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, Spacing.s)
         }
         if let problem = deletion.problems[problemKey] {
             VStack(alignment: .leading, spacing: 0) {

@@ -1,192 +1,66 @@
 import Foundation
 import SwiftUI
 
-// MARK: - Ink: text and accent colours with guaranteed contrast
-
-/// The colours content is drawn in, chosen for the current theme so text stays
-/// readable on the composited background.
-///
-/// The reference background is the worst case the theme can draw: in Adaptive and
-/// Preset the brightest palette colour under the scrim at its lightest (the top),
-/// in Nero and Bianco the flat background. Text colours are picked against it:
-/// secondary text is the prototype's dimmed ink, raised until it reaches 4.5:1;
-/// accents (checks, the equaliser, the heart) start from the palette colour and move
-/// towards the ink until they reach 3:1 for graphics or 4.5:1 for text. Where even
-/// full ink cannot reach the target, full ink is used: that is the most contrast the
-/// view layer can give without changing the scrim.
-nonisolated struct PrismaInk: Equatable, Sendable {
-    static let textContrast = 4.5
-    static let graphicContrast = 3.0
-    /// Prototype `.dim` is 58% ink on dark; spec 5.5 gives 60% on Bianco.
-    static let secondaryStartDark = 0.58
-    static let secondaryStartLight = 0.60
-
-    let isLight: Bool
-    /// The background every colour below was checked against.
-    let reference: RGBColor
-    let primaryRGB: RGBColor
-    let secondaryRGB: RGBColor
-    /// Checks, the equaliser, progress rings: graphics, at least 3:1.
-    let accentRGB: RGBColor
-    /// Accent-coloured text, at least 4.5:1 where the ink allows it.
-    let accentTextRGB: RGBColor
-    let favouriteRGB: RGBColor
-
-    static let darkInk = RGBColor(red: 1, green: 1, blue: 1)
-    /// Spec 5.5: Bianco labels are #0d0d10.
-    static let lightInk = RGBColor(red: 13.0 / 255, green: 13.0 / 255, blue: 16.0 / 255)
-
-    static let fallback = PrismaInk(
-        isLight: false,
-        background: ThemeCatalog.monoDarkBackground,
-        reference: ThemeCatalog.monoDarkBackground,
-        accentSource: ThemeCatalog.fallbackPalette.colors[3],
-        favouriteSource: ThemeCatalog.fallbackPalette.colors[1]
-    )
-
-    init(resolved: ResolvedTheme) {
-        let reference: RGBColor
-        if resolved.surface.showsAura, let top = resolved.surface.scrimTop {
-            reference = ThemeResolver.composite(resolved.palette.brightest, scrimOpacity: top)
-        } else {
-            reference = resolved.surface.background
-        }
-        self.init(
-            isLight: resolved.surface.colorScheme == .light,
-            background: resolved.surface.background,
-            reference: reference,
-            accentSource: resolved.palette.colors[3],
-            favouriteSource: resolved.palette.colors[1]
-        )
-    }
-
-    init(isLight: Bool, background: RGBColor, reference: RGBColor, accentSource: RGBColor, favouriteSource: RGBColor) {
-        let ink = isLight ? Self.lightInk : Self.darkInk
-        self.isLight = isLight
-        self.reference = reference
-        primaryRGB = ink
-        secondaryRGB = Self.reaching(
-            Self.textContrast, from: background, toward: ink, startingAt: isLight ? Self.secondaryStartLight : Self.secondaryStartDark,
-            on: reference, isLight: isLight
-        )
-        accentRGB = Self.reaching(Self.graphicContrast, from: accentSource, toward: ink, startingAt: 0, on: reference, isLight: isLight)
-        accentTextRGB = Self.reaching(Self.textContrast, from: accentSource, toward: ink, startingAt: 0, on: reference, isLight: isLight)
-        favouriteRGB = Self.reaching(Self.graphicContrast, from: favouriteSource, toward: ink, startingAt: 0, on: reference, isLight: isLight)
-    }
-
-    static func contrast(_ a: RGBColor, _ b: RGBColor) -> Double {
-        let la = a.relativeLuminance
-        let lb = b.relativeLuminance
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
-
-    static func mix(_ a: RGBColor, _ b: RGBColor, _ t: Double) -> RGBColor {
-        RGBColor(
-            red: a.red * (1 - t) + b.red * t,
-            green: a.green * (1 - t) + b.green * t,
-            blue: a.blue * (1 - t) + b.blue * t
-        )
-    }
-
-    /// The first colour on the way from `source` to `ink` that reaches `target`
-    /// against `reference` while sitting on the ink's side of it (lighter on dark
-    /// themes, darker on Bianco), so it also reads on the darker parts of the screen.
-    private static func reaching(
-        _ target: Double, from source: RGBColor, toward ink: RGBColor, startingAt start: Double,
-        on reference: RGBColor, isLight: Bool
-    ) -> RGBColor {
-        let referenceLuminance = reference.relativeLuminance
-        for step in 0...100 {
-            let t = start + (1 - start) * Double(step) / 100
-            let candidate = mix(source, ink, t)
-            let rightSide = isLight
-                ? candidate.relativeLuminance < referenceLuminance
-                : candidate.relativeLuminance > referenceLuminance
-            if rightSide && contrast(candidate, reference) >= target {
-                return candidate
-            }
-        }
-        return ink
-    }
-}
-
-extension PrismaInk {
-    var primary: Color { Self.color(primaryRGB) }
-    var secondary: Color { Self.color(secondaryRGB) }
-    var accent: Color { Self.color(accentRGB) }
-    var accentText: Color { Self.color(accentTextRGB) }
-    var favourite: Color { Self.color(favouriteRGB) }
-    /// Prototype `.hair`.
-    var hairline: Color { isLight ? Self.color(Self.lightInk).opacity(0.10) : Color.white.opacity(0.085) }
-    /// Prototype `.fill`: the selected chip and the Riproduci button.
-    var fillBackground: Color { isLight ? Self.color(Self.lightInk) : Color.white.opacity(0.95) }
-    var fillForeground: Color {
-        isLight ? Color.white : Color(red: 18.0 / 255, green: 7.0 / 255, blue: 29.0 / 255)
-    }
-
-    private static func color(_ rgb: RGBColor) -> Color {
-        Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
-    }
-}
-
-nonisolated struct PrismaInkKey: EnvironmentKey {
-    static let defaultValue = PrismaInk.fallback
-}
-
-extension EnvironmentValues {
-    nonisolated var prismaInk: PrismaInk {
-        get { self[PrismaInkKey.self] }
-        set { self[PrismaInkKey.self] = newValue }
-    }
-}
-
-/// Computes the ink once for a whole screen and hands it down, so rows never
-/// resolve the theme themselves.
-struct PrismaInkProvider: ViewModifier {
-    @Environment(ThemeEngine.self) private var theme
-
-    func body(content: Content) -> some View {
-        let ink = PrismaInk(resolved: theme.resolved)
-        content
-            .environment(\.prismaInk, ink)
-            .tint(ink.accentText)
-    }
-}
-
-// MARK: - Transparent lists
+// MARK: - Screens and lists
 
 extension View {
-    func prismaInk() -> some View {
-        modifier(PrismaInkProvider())
+    /// The screen's flat background, behind a List or a ScrollView.
+    func themedScreenBackground() -> some View {
+        scrollContentBackground(.hidden)
+            .background {
+                PrismaColor.background
+                    .ignoresSafeArea()
+            }
     }
 
     /// A plain list whose rows draw nothing behind themselves.
     func prismaList() -> some View {
         listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 44)
+            .environment(\.defaultMinListRowHeight, RowMetrics.touchTarget)
     }
 
-    /// A content row with no background of its own: the aura shows through, and
-    /// rows are separated by a hairline only.
+    /// The system grouped list of Impostazioni and of the sheets that ask a question:
+    /// opaque groups on the screen's background, never glass. Put `prismaGroup()` on
+    /// each Section.
+    func prismaGroupedList() -> some View {
+        listStyle(.insetGrouped)
+            .environment(\.defaultMinListRowHeight, RowMetrics.setting)
+            .themedScreenBackground()
+    }
+
+    /// A group's rows on the opaque surface.
+    func prismaGroup() -> some View {
+        listRowBackground(PrismaColor.surface)
+    }
+
+    /// A content row on the screen's background, 16 pt from each edge, with no
+    /// separator: rows are told apart by their own spacing.
     func prismaRow() -> some View {
-        modifier(PrismaRowStyle())
+        listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: Spacing.l, bottom: 0, trailing: Spacing.l))
     }
 
-    /// Glass on a functional element, opaque with Reduce Transparency (spec 5.7).
+    /// Glass on a functional element only: bars, the mini-player, controls. Never on a
+    /// list or a cover. Opaque with Reduce Transparency.
     func prismaGlass<S: Shape>(_ shape: S) -> some View {
         modifier(PrismaGlass(shape: shape))
     }
+
+    /// One line at the default sizes; at accessibility sizes the text wraps instead of
+    /// being cut, because a title is what its row is for.
+    func adaptiveLineLimit(_ limit: Int = 1) -> some View {
+        modifier(AdaptiveLineLimit(limit: limit))
+    }
 }
 
-struct PrismaRowStyle: ViewModifier {
-    @Environment(\.prismaInk) private var ink
+struct AdaptiveLineLimit: ViewModifier {
+    let limit: Int
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
-        content
-            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-            .listRowBackground(Color.clear)
-            .listRowSeparatorTint(ink.hairline)
-            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+        content.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : limit)
     }
 }
 
@@ -197,23 +71,18 @@ struct PrismaGlass<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if reduceTransparency {
-            content
-                .background(.background, in: shape)
-                .glassEffect(.identity, in: shape)
+            content.background(PrismaColor.opaqueBar, in: shape)
         } else {
-            content
-                .glassEffect(.regular, in: shape)
+            content.glassEffect(.regular, in: shape)
         }
     }
 }
 
 // MARK: - Shared pieces
 
-/// Prototype `.sect`: a small uppercase label above a group of rows.
+/// A heading above a group of rows, in sentence case.
 struct SectionLabel: View {
     let text: String
-
-    @Environment(\.prismaInk) private var ink
 
     init(_ text: String) {
         self.text = text
@@ -221,112 +90,249 @@ struct SectionLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.bold))
-            .tracking(1.2)
-            .textCase(.uppercase)
-            .foregroundStyle(ink.secondary)
+            .font(PrismaFont.section)
+            .foregroundStyle(PrismaColor.text)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 24)
-            .padding(.bottom, 6)
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, Spacing.xs)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Prototype `.seg`: the selected option filled, the others clear glass. Each
-/// option is 34 pt tall but takes touches over 44 pt.
+/// The system segmented control, for choosing what a screen shows.
 struct FilterChips<Option: Hashable & Identifiable>: View {
+    /// What VoiceOver calls the control.
+    let title: String
     let options: [Option]
     @Binding var selection: Option
     let label: (Option) -> String
 
-    @Environment(\.prismaInk) private var ink
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 6) {
-                ForEach(options) { option in
-                    let selected = option == selection
-                    Button {
-                        selection = option
-                    } label: {
-                        Text(label(option))
-                            .font(.footnote.weight(.semibold))
+        if dynamicTypeSize.isAccessibilitySize {
+            // The segmented control does not grow with the text, so at accessibility
+            // sizes the same choice is a menu, whose text does.
+            Picker(title, selection: $selection) {
+                choices
+            }
+            .pickerStyle(.menu)
+        } else {
+            Picker(title, selection: $selection) {
+                choices
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.large)
+        }
+    }
+
+    private var choices: some View {
+        ForEach(options) { option in
+            Text(label(option)).tag(option)
+        }
+    }
+}
+
+/// Two capsule buttons side by side, or one over the other at accessibility text
+/// sizes, where side by side would cut their labels.
+struct ButtonPair<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.s))
+            : AnyLayout(HStackLayout(spacing: Spacing.s))
+        layout {
+            content
+        }
+    }
+}
+
+/// A filled capsule, at least 48 pt tall and growing with the text: amber for the one
+/// action that matters most on a screen, the raised colour for the others. Filled
+/// rather than glass, because it belongs to the content. Disabled, it turns flat and
+/// faint.
+struct CapsuleButton: View {
+    enum Kind {
+        case primary
+        case secondary
+    }
+
+    let title: String
+    let systemImage: String
+    var kind = Kind.secondary
+    var font = PrismaFont.button
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let fill = !isEnabled ? PrismaColor.surface : kind == .primary ? PrismaColor.accentFill : PrismaColor.raised
+        let label = !isEnabled ? PrismaColor.glyph : kind == .primary ? PrismaColor.onAccentFill : PrismaColor.text
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(font)
+                .foregroundStyle(label)
+                // Grows with the text: a capped label would be cut at accessibility sizes.
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Spacing.l)
+                .padding(.vertical, Spacing.s)
+                .frame(maxWidth: .infinity, minHeight: RowMetrics.button)
+                .background(fill, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Riproduci and Casuale over a list of tracks.
+struct PlayShufflePair: View {
+    let isEnabled: Bool
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+
+    var body: some View {
+        ButtonPair {
+            CapsuleButton(title: "Riproduci", systemImage: "play.fill", kind: .primary, action: onPlay)
+            CapsuleButton(title: "Casuale", systemImage: "shuffle", action: onShuffle)
+        }
+        .disabled(!isEnabled)
+    }
+}
+
+/// What an empty list says instead: the placeholder cover, what is missing, and how
+/// to fill it.
+struct EmptyState: View {
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CoverPlaceholder(palette: nil, side: CoverSize.emptyState)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.largeCover))
+                .padding(.bottom, Spacing.l + Spacing.xs)
+            Text(title)
+                .font(PrismaFont.section)
+                .foregroundStyle(PrismaColor.text)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, 6)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Spacing.l)
+        .padding(.vertical, Spacing.xxl + Spacing.s)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An action written as amber text, 44 pt tall: Chiudi, Riprova, Controlla ora.
+struct TextAction: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(PrismaFont.action)
+                .foregroundStyle(PrismaColor.accent)
+                .frame(minWidth: RowMetrics.touchTarget, minHeight: RowMetrics.touchTarget, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
+/// A row's second line: the artist first, then the state only when it is not the
+/// normal one ("Ida Corsari · solo sul server"). The artist gives way when space runs
+/// out; the state never does.
+struct RowSubtitle: View {
+    let artist: String?
+    let state: String?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Room to wrap: neither the artist nor the state is cut.
+                Text([artist, state].compactMap { $0 }.joined(separator: " · "))
+            } else {
+                HStack(spacing: 0) {
+                    if let artist {
+                        Text(artist)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .foregroundStyle(selected ? ink.fillForeground : ink.primary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 34)
-                            .background {
-                                if selected {
-                                    RoundedRectangle(cornerRadius: 12).fill(ink.fillBackground)
-                                }
-                            }
-                            .modifier(ChipGlass(isSelected: selected))
-                            .padding(.vertical, 5)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    if let state {
+                        Text(artist == nil ? state : " · " + state)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
                 }
             }
         }
+        .font(PrismaFont.detail)
+        .foregroundStyle(PrismaColor.secondary)
+        .accessibilityElement(children: .combine)
     }
 }
 
-private struct ChipGlass: ViewModifier {
-    let isSelected: Bool
-
-    func body(content: Content) -> some View {
-        if isSelected {
-            content
-        } else {
-            content.prismaGlass(RoundedRectangle(cornerRadius: 12))
-        }
-    }
-}
-
-/// Prototype `.eq`: three bars in the accent colour. Static when paused or with
-/// Reduce Motion.
+/// Four amber bars for the playing track. Still when paused or with Reduce Motion.
 struct EqualizerBars: View {
     let isAnimating: Bool
 
-    @Environment(\.prismaInk) private var ink
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 14
 
-    private static let restingHeights: [Double] = [0.6, 1.0, 0.4]
-    private static let phases: [Double] = [0.4, 0, 0.7]
+    private static let restingHeights: [Double] = [0.55, 1.0, 0.4, 0.75]
+    /// How far ahead each bar is in its cycle, in seconds, so they never move together.
+    private static let leads: [Double] = [0.3, 0.9, 0.6, 0.1]
+    /// Up and down: 1.1 s each way.
+    private static let period = 2.2
 
     var body: some View {
         let animating = isAnimating && !reduceMotion
         TimelineView(.animation(minimumInterval: nil, paused: !animating)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<3, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(ink.accent)
-                        .frame(width: 2.5, height: 13 * scale(index, time: time, animating: animating))
+            HStack(alignment: .bottom, spacing: height / 7) {
+                ForEach(0..<4, id: \.self) { index in
+                    Capsule()
+                        .fill(PrismaColor.accent)
+                        .frame(width: height * 3 / 14, height: height * CGFloat(scale(index, time: time, animating: animating)))
                 }
             }
-            .frame(height: 13, alignment: .bottom)
+            .frame(height: height, alignment: .bottom)
         }
         .accessibilityElement()
         .accessibilityLabel(isAnimating ? "In riproduzione" : "In pausa")
     }
 
-    /// The prototype's keyframes: scaleY from 0.4 to 1 and back each second.
+    /// From 30% to full height and back, eased at both ends.
     private func scale(_ index: Int, time: Double, animating: Bool) -> Double {
         guard animating else { return Self.restingHeights[index] }
-        let phase = (time + Self.phases[index]).truncatingRemainder(dividingBy: 1)
-        return 0.4 + 0.6 * (0.5 - 0.5 * cos(phase * 2 * .pi))
+        let phase = (time + Self.leads[index]).truncatingRemainder(dividingBy: Self.period) / Self.period
+        return 0.3 + 0.7 * (0.5 - 0.5 * cos(phase * 2 * .pi))
     }
 }
 
-/// Prototype `.ring`: download progress as a ring. nil draws a spinner, for a
-/// transfer that has not reported progress yet.
+/// Download progress as a ring. nil draws a spinner, for a transfer that has not
+/// reported progress yet.
 struct ProgressRing: View {
     let fraction: Double?
     let color: Color
-    var side: CGFloat = 22
+    var side: CGFloat = 20
+
+    @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
 
     var body: some View {
         if let fraction {
@@ -338,30 +344,20 @@ struct ProgressRing: View {
                     .stroke(color, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
-            .frame(width: side, height: side)
+            .frame(width: side * scale, height: side * scale)
             .accessibilityElement()
-            .accessibilityLabel("Download al \(Int((fraction * 100).rounded())) percento")
+            .accessibilityLabel("Download")
+            .accessibilityValue("\(Int((min(1, max(0, fraction)) * 100).rounded())) percento")
         } else {
             ProgressView()
                 .tint(color)
-                .frame(width: side, height: side)
+                .frame(width: side * scale, height: side * scale)
                 .accessibilityLabel("Download in corso")
         }
     }
 }
 
 // MARK: - Italian labels for the primary interface
-
-extension ThemeMode {
-    var displayName: String {
-        switch self {
-        case .adaptive: return "Adattivo"
-        case .preset: return "Preset"
-        case .monoDark: return "Nero"
-        case .monoLight: return "Bianco"
-        }
-    }
-}
 
 extension Formatting {
     /// "3:07", or an empty string when the server sent no duration.

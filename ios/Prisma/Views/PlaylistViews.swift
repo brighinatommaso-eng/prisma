@@ -21,29 +21,26 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// A heart that adds the track to Preferiti or takes it out, with the whole
-/// `hitSize` area tappable (a plain button otherwise responds only on the drawn
-/// glyph).
+/// A heart that adds the track to Preferiti or takes it out, with the whole 44 pt
+/// square tappable (a plain button otherwise responds only on the drawn glyph). The
+/// glyph scales with Dynamic Type.
 ///
 /// Takes a draft rather than an id: a favourite is keyed by the video id and needs
 /// no track, so this works on a search result that is in no library at all.
 struct FavouriteButton: View {
     let draft: FavouriteDraft
     let isFavourite: Bool
-    var hitSize = CGSize(width: 44, height: 44)
-    var glyphSize: CGFloat = 19
 
     @Environment(PlaylistStore.self) private var store
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         Button {
             store.toggleFavourite(draft)
         } label: {
             Image(systemName: isFavourite ? "heart.fill" : "heart")
-                .font(.system(size: glyphSize, weight: .medium))
-                .foregroundStyle(isFavourite ? ink.favourite : ink.secondary)
-                .frame(width: hitSize.width, height: hitSize.height)
+                .font(PrismaFont.glyph)
+                .foregroundStyle(isFavourite ? PrismaColor.heart : PrismaColor.secondary)
+                .frame(minWidth: RowMetrics.touchTarget, minHeight: RowMetrics.touchTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -57,7 +54,6 @@ struct FavouriteButton: View {
 struct PlaylistStoreMessages: View {
     @Environment(PlaylistStore.self) private var store
     @Environment(CollectionSync.self) private var collection
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         if let error = store.lastError {
@@ -68,43 +64,31 @@ struct PlaylistStoreMessages: View {
             .prismaRow()
         }
         if let notice = store.notice {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(notice)
-                    .font(.footnote)
-                    .foregroundStyle(ink.secondary)
-                    .padding(.top, 8)
-                DismissLink { store.clearNotice() }
-            }
-            .prismaRow()
+            message(notice) { store.clearNotice() }
         }
         if let notice = collection.notice {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(notice)
-                    .font(.footnote)
-                    .foregroundStyle(ink.secondary)
-                    .padding(.top, 8)
-                DismissLink { collection.clearNotice() }
-            }
-            .prismaRow()
+            message(notice) { collection.clearNotice() }
         }
+    }
+
+    private func message(_ text: String, dismiss: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(text)
+                .font(PrismaFont.detail)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, Spacing.s)
+            DismissLink(action: dismiss)
+        }
+        .prismaRow()
     }
 }
 
-/// A small "Chiudi" link, 44 pt tall.
+/// Chiudi, under a message the user has read.
 struct DismissLink: View {
     let action: () -> Void
 
-    @Environment(\.prismaInk) private var ink
-
     var body: some View {
-        Button(action: action) {
-            Text("Chiudi")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ink.accentText)
-                .frame(minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
+        TextAction("Chiudi", action: action)
     }
 }
 
@@ -113,7 +97,6 @@ struct DismissLink: View {
 struct PlaylistsContent: View {
     @Environment(PlaylistStore.self) private var store
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
     @Query(sort: \Playlist.sortPosition) private var playlists: [Playlist]
     @Query private var entries: [PlaylistEntry]
     /// A slot may name a track that has no library row yet, so the summary resolves
@@ -131,20 +114,16 @@ struct PlaylistsContent: View {
         // The one place this filter reads the store.
         let summaries = Projection.playlistSummaries(playlists, entries: entries, tracks: tracks, favourites: favourites)
 
-        Button {
-            newName = ""
-            creating = true
-        } label: {
-            Label("Nuova playlist", systemImage: "plus")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ink.accentText)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                .contentShape(Rectangle())
+        ButtonPair {
+            CapsuleButton(title: "Nuova playlist", systemImage: "plus", font: PrismaFont.action) {
+                newName = ""
+                creating = true
+            }
+            DemusImportButton()
         }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
+        .padding(.top, Spacing.l)
+        .padding(.bottom, Spacing.s)
         .prismaRow()
-        .listRowSeparator(.hidden, edges: .top)
         .alert("Nuova playlist", isPresented: $creating) {
             TextField("Nome", text: $newName)
             Button("Crea") { store.createPlaylist(named: newName) }
@@ -164,16 +143,14 @@ struct PlaylistsContent: View {
         }
         .destructiveConfirmation($confirmation)
 
-        DemusImportButton()
-
         PlaylistStoreMessages()
 
         if summaries.isEmpty {
-            Text("Nessuna playlist. Tocca Nuova playlist per crearne una.")
-                .font(.subheadline)
-                .foregroundStyle(ink.secondary)
-                .padding(.vertical, 12)
-                .prismaRow()
+            EmptyState(
+                title: "Nessuna playlist",
+                message: "Tocca Nuova playlist per crearne una, oppure importane una da Demus."
+            )
+            .prismaRow()
         }
 
         ForEach(summaries) { summary in
@@ -235,27 +212,28 @@ extension DestructiveConfirmation {
     }
 }
 
+/// A playlist in the list: its mosaic, name and length. The navigation link adds the
+/// chevron.
 private struct PlaylistSummaryRow: View {
     let summary: PlaylistSummaryData
 
-    @Environment(\.prismaInk) private var ink
-
     var body: some View {
-        HStack(spacing: 13) {
-            PlaylistMosaic(covers: summary.covers, side: 62, cornerRadius: 14)
-                .shadow(color: .black.opacity(0.45), radius: 11, y: 8)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: Spacing.m) {
+            PlaylistMosaic(covers: summary.covers, side: CoverSize.playlistRow, cornerRadius: Radius.cover)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(summary.name)
-                    .font(.headline)
-                    .foregroundStyle(ink.primary)
-                    .lineLimit(2)
+                    .font(PrismaFont.rowTitle.weight(.medium))
+                    .foregroundStyle(PrismaColor.text)
+                    .adaptiveLineLimit()
                 Text(Formatting.trackSummary(summary.tracks))
-                    .font(.caption)
-                    .foregroundStyle(ink.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, Spacing.s)
+        .frame(minHeight: RowMetrics.playlist)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -272,8 +250,8 @@ struct PlaylistDetailView: View {
     @Environment(PlayerPresenter.self) private var presenter
     @Environment(ServerReachability.self) private var reachability
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \Playlist.sortPosition) private var playlists: [Playlist]
     @Query private var allEntries: [PlaylistEntry]
     /// A slot added from Cerca has no library row until its track is acquired, and
@@ -319,6 +297,7 @@ struct PlaylistDetailView: View {
                     }
                 } label: {
                     Image(systemName: "plus")
+                        .font(PrismaFont.glyph)
                 }
                 .accessibilityLabel("Aggiungi brani")
             }
@@ -347,6 +326,7 @@ struct PlaylistDetailView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
+                        .font(PrismaFont.glyph)
                 }
                 .accessibilityLabel("Altre azioni")
             }
@@ -378,8 +358,6 @@ struct PlaylistDetailView: View {
             }
             Button("Annulla", role: .cancel) {}
         }
-        // Pushed inside a tab, so it needs the mini player inset itself.
-        .miniPlayerInset()
         .themedScreenBackground()
     }
 
@@ -387,24 +365,25 @@ struct PlaylistDetailView: View {
     private func content(_ data: PlaylistData) -> some View {
         header(data)
             .prismaRow()
-            .listRowSeparator(.hidden, edges: .top)
 
         PlaylistStoreMessages()
 
         if data.rows.isEmpty {
-            Text("Questa playlist è vuota. Tocca + qui sopra per aggiungere brani dai preferiti o cercandoli, oppure tieni premuto su un brano in Libreria o Cerca.")
-                .font(.subheadline)
-                .foregroundStyle(ink.secondary)
-                .padding(.vertical, 12)
-                .prismaRow()
+            EmptyState(
+                title: "Playlist vuota",
+                message: "Tocca + qui sopra per aggiungere brani dai preferiti o cercandoli, oppure tieni premuto su un brano in Libreria o Cerca."
+            )
+            .prismaRow()
         }
 
         ForEach(Array(data.rows.enumerated()), id: \.element.id) { index, row in
+            // The cover takes the number's place; VoiceOver still says where it is.
+            let position = "\(index + 1) di \(data.rows.count)"
             Group {
                 if let track = row.track {
                     TrackRow(
                         data: track,
-                        subtitle: track.artist,
+                        position: position,
                         placement: PlaylistPlacement(playlistID: data.id, entryID: row.entryID),
                         // A track on neither the phone nor the server — added with
                         // the plus — asks where to keep it when tapped, as it does
@@ -415,16 +394,14 @@ struct PlaylistDetailView: View {
                             play(fromEntryAt: index)
                         }
                     ) {
-                        Text("\(index + 1)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(ink.secondary)
-                            .frame(width: 18, alignment: .leading)
+                        TrackArtwork(data: track)
                     }
                 } else {
                     MissingEntryRow(
                         playlistID: data.id,
                         entryID: row.entryID,
-                        reason: row.missing ?? .leftTheLibrary
+                        reason: row.missing ?? .leftTheLibrary,
+                        position: position
                     )
                 }
             }
@@ -437,17 +414,11 @@ struct PlaylistDetailView: View {
         // Two different kinds of missing, and only one of them is a download this
         // screen can start: the server has to have the file.
         if data.downloadableCount > 0 {
-            Button {
+            TextAction(data.downloadableCount == 1 ? "Scarica 1 brano mancante" : "Scarica \(data.downloadableCount) brani mancanti") {
                 guard let playlist = ModelLookup.playlist(playlistID, in: context) else { return }
                 store.downloadMissing(in: playlist)
-            } label: {
-                Text(data.downloadableCount == 1 ? "Scarica 1 brano mancante" : "Scarica \(data.downloadableCount) brani mancanti")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(ink.accentText)
-                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .padding(.top, Spacing.s)
             .prismaRow()
         }
 
@@ -455,44 +426,50 @@ struct PlaylistDetailView: View {
         // rows themselves, which ask where to keep the track when tapped.
         if data.notAcquiredCount > 0 {
             Text(data.notAcquiredCount == 1
-                 ? "1 brano non è né sul telefono né sul server: toccalo per scegliere dove scaricarlo."
-                 : "\(data.notAcquiredCount) brani non sono né sul telefono né sul server: tocca ciascuno per scegliere dove scaricarlo.")
-                .font(.caption)
-                .foregroundStyle(ink.secondary)
-                .padding(.vertical, 8)
+                 ? "1 brano non è né sul telefono né sul server: toccalo per scegliere dove scaricarlo"
+                 : "\(data.notAcquiredCount) brani non sono né sul telefono né sul server: tocca ciascuno per scegliere dove scaricarlo")
+                .font(PrismaFont.detail)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, Spacing.xs)
+                .padding(.bottom, Spacing.l)
                 .prismaRow()
         }
     }
 
-    /// Mosaic, name, "N brani · N min", then Riproduci and Casuale side by side.
-    /// Long press on the mosaic and name offers the playlist-wide actions of
-    /// `CollectionMenu`; the buttons keep their own press.
+    /// Mosaic on the left, name and length on the right (one over the other at
+    /// accessibility text sizes), then Riproduci and Casuale. Long press on the
+    /// mosaic and name offers the playlist-wide actions of `CollectionMenu`; the
+    /// buttons keep their own press.
     private func header(_ data: PlaylistData) -> some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                PlaylistMosaic(covers: data.covers, side: 160, cornerRadius: 20)
-                    .shadow(color: .black.opacity(0.6), radius: 23, y: 18)
-                    .padding(.top, 20)
-                Text(data.name)
-                    .font(.title.weight(.heavy))
-                    .foregroundStyle(ink.primary)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 18)
-                Text(Formatting.trackSummary(data.tracks))
-                    .font(.footnote)
-                    .foregroundStyle(ink.secondary)
-                    .padding(.top, 5)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.m))
+            : AnyLayout(HStackLayout(spacing: Spacing.l))
+        // What can play now, which with the server answering includes the entries
+        // that are only on it.
+        let playable = data.playable(ServerState(reachability.isReachable))
+        return VStack(alignment: .leading, spacing: 0) {
+            layout {
+                PlaylistMosaic(covers: data.covers, side: CoverSize.header, cornerRadius: Radius.largeCover)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(data.name)
+                        .font(PrismaFont.title)
+                        .foregroundStyle(PrismaColor.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(Formatting.trackSummary(data.tracks))
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(PrismaColor.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
             }
-            .frame(maxWidth: .infinity)
+            .padding(.top, Spacing.s)
+            .padding(.bottom, Spacing.xs)
             .modifier(CollectionMenu(
                 tracks: data.tracks,
                 name: data.name,
                 problemKey: "playlist-\(data.id.uuidString)"
             ))
 
-            // What can play now, which with the server answering includes the
-            // entries that are only on it.
-            let playable = data.playable(ServerState(reachability.isReachable))
             PlayShufflePair(isEnabled: !playable.isEmpty) {
                 guard let first = playable.first else { return }
                 // Riproduci plays in playlist order, even if shuffle was left on.
@@ -505,10 +482,8 @@ struct PlaylistDetailView: View {
                 presenter.sourceName = data.name
                 store.playShuffled(playlist)
             }
-            .padding(.top, 20)
+            .padding(.vertical, Spacing.m)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 22)
     }
 
     private func play(fromEntryAt index: Int) {
@@ -535,28 +510,26 @@ private struct MissingEntryRow: View {
     let playlistID: UUID
     let entryID: UUID
     let reason: MissingEntryReason
+    /// "3 di 53", for VoiceOver, like the track rows around it.
+    let position: String
 
     @Environment(PlaylistStore.self) private var store
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
-        HStack {
+        HStack(spacing: Spacing.m) {
+            CoverPlaceholder(palette: nil, side: CoverSize.row)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.cover))
+                .opacity(0.45)
             Text(reason.text)
-                .font(.subheadline)
-                .foregroundStyle(ink.secondary)
-            Spacer(minLength: 0)
-            Button {
-                remove()
-            } label: {
-                Text("Rimuovi")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(ink.accentText)
-                    .frame(minWidth: 44, minHeight: 50)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
+                .font(PrismaFont.rowTitle)
+                .foregroundStyle(PrismaColor.secondary)
+                .accessibilityLabel("\(position), \(reason.text)")
+            Spacer(minLength: Spacing.s)
+            TextAction("Rimuovi") { remove() }
         }
+        .padding(.vertical, 6)
+        .frame(minHeight: RowMetrics.track)
         .swipeActions(edge: .trailing) {
             Button("Rimuovi", role: .destructive) {
                 remove()
@@ -621,8 +594,8 @@ struct AddToPlaylistSheet: View {
             Text(track.title)
             if let albumLine {
                 Text(albumLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             }
         }
 
@@ -650,8 +623,8 @@ struct AddToPlaylistSheet: View {
                         Text(target.name)
                         Text(Formatting.trackCount(target.entryCount)
                              + (target.holdsTrack ? " · contiene già questo brano, verrà aggiunto di nuovo" : ""))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(PrismaFont.detail)
+                            .foregroundStyle(PrismaColor.secondary)
                     }
                 }
             }
@@ -687,7 +660,6 @@ struct AddToPlaylistSheet: View {
 /// title, because a favourite added from Cerca with the plus downloads nothing.
 struct FavouritesContent: View {
     @Environment(ServerReachability.self) private var reachability
-    @Environment(\.prismaInk) private var ink
     @Query private var favourites: [FavouriteTrack]
     @Query private var tracks: [StoredTrack]
     @Query private var acquisitions: [PendingAcquisition]
@@ -697,12 +669,22 @@ struct FavouritesContent: View {
         let rows = Projection.favourites(favourites: favourites, tracks: tracks, acquisitions: acquisitions)
         let server = ServerState(reachability.isReachable)
 
-        if !rows.isEmpty {
-            PlayShuffleButtons(tracks: rows, sourceName: "Preferiti")
-                .padding(.top, 12)
-                .padding(.bottom, 6)
+        if rows.isEmpty {
+            EmptyState(
+                title: "Nessun preferito",
+                message: "Cerca un brano e tocca la freccia per scaricarlo: entra da solo nei preferiti."
+            )
+            .prismaRow()
+        } else {
+            Text(Self.summary(of: rows))
+                .font(PrismaFont.detail)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, Spacing.l)
                 .prismaRow()
-                .listRowSeparator(.hidden)
+
+            PlayShuffleButtons(tracks: rows, sourceName: "Preferiti")
+                .padding(.vertical, Spacing.m)
+                .prismaRow()
         }
 
         PlaylistStoreMessages()
@@ -713,257 +695,34 @@ struct FavouritesContent: View {
         if server == .unreachable, rows.contains(where: { $0.isOnServerOnly }) {
             ProblemBlock(reachability.statusLine)
                 .prismaRow()
-                .listRowSeparator(.hidden)
-        }
-
-        if rows.isEmpty {
-            Text("Nessun preferito. Cerca un brano e tocca + per aggiungerlo qui, oppure la freccia per scaricarlo subito.")
-                .font(.subheadline)
-                .foregroundStyle(ink.secondary)
-                .padding(.vertical, 16)
-                .prismaRow()
-                .listRowSeparator(.hidden)
         }
 
         ForEach(rows) { row in
-            FavouriteRow(data: row, server: server)
-                .prismaRow()
-        }
-
-        if !rows.isEmpty {
-            Text(Self.summary(of: rows, server: server))
-                .font(.caption)
-                .foregroundStyle(ink.secondary)
-                .padding(.top, 20)
-                .padding(.bottom, 12)
-                .prismaRow()
-                .listRowSeparator(.hidden)
+            TrackRow(data: row, choosesDestination: true) {
+                TrackArtwork(data: row)
+            }
+            .prismaRow()
         }
     }
 
     /// How the collection is spread over the three states, counted from the values
     /// the projection produced, and what the server's state makes of it.
-    static func summary(of rows: [TrackRowData], server: ServerState) -> String {
+    /// In the rows' own words, so a count and the rows it counts agree.
+    static func summary(of rows: [TrackRowData]) -> String {
         let onPhone = rows.filter { $0.favouriteState == .onPhone }.count
         let onServer = rows.filter { $0.favouriteState == .onServer }.count
         let missing = rows.filter { $0.favouriteState == .notAcquired }.count
-        var parts = [Formatting.trackCount(rows.count) + " nei preferiti"]
+        var parts = [Formatting.trackCount(rows.count)]
         if onPhone > 0 { parts.append("\(onPhone) sul telefono") }
         if onServer > 0 {
-            switch server {
-            case .reachable: parts.append("\(onServer) in streaming dal server")
-            case .unreachable: parts.append("\(onServer) solo sul server, non raggiungibile")
-            case .unknown: parts.append("\(onServer) solo sul server")
-            }
+            parts.append("\(onServer) solo sul server")
         }
-        if missing > 0 { parts.append("\(missing) non ancora scaricati") }
-        return parts.joined(separator: " · ") + "."
-    }
-}
-
-/// One favourite. The shared track row, so the long press, the swipes and the
-/// problems are the same as everywhere else; what this screen chooses is the artwork
-/// with its state on it, the line under the title, and a trailing slot that asks
-/// where a missing track should go rather than starting a download on its own.
-private struct FavouriteRow: View {
-    let data: TrackRowData
-    /// Read once by the screen above and handed down, so every row on this screen
-    /// says the same thing about the server.
-    let server: ServerState
-
-    @Environment(AcquisitionCoordinator.self) private var acquisitions
-
-    var body: some View {
-        TrackRow(
-            data: data,
-            subtitle: subtitle,
-            subtitleLineLimit: 2,
-            choosesDestination: true
-        ) {
-            FavouriteArtwork(data: data, server: server)
-        } trailing: {
-            FavouriteStateSlot(data: data, server: server)
-        }
-    }
-
-    /// The state first, then the artist, so the three kinds of row read apart at a
-    /// glance and not only by their icon.
-    private var subtitle: String {
-        if let record = data.acquisition, record.isActive {
-            return AcquisitionText.phase(of: record, pollFailures: acquisitions.pollFailures)
-        }
-        switch data.downloadState {
-        case .queued:
-            return "Sul telefono · in coda"
-        case .downloading:
-            return "Sul telefono · download in corso"
-        case .notDownloaded, .downloaded, .failed, .cancelled:
-            break
-        }
-        let lead = data.favouriteState == .onPhone ? nil : data.favouriteState.label(server)
-        return [lead, data.artist].compactMap { $0 }.joined(separator: " · ")
-    }
-}
-
-/// The 46 pt artwork of a favourite, with what the app actually has drawn on it: a
-/// full-strength cover for a track on the phone, a dimmed one with a drive badge for
-/// one only the server has, and a dimmed placeholder with a dashed ring for one that
-/// is nowhere yet.
-///
-/// A favourite with no track has no album and so no local cover, only the artwork
-/// URL search returned, which is loaded the way Cerca loads its thumbnails.
-private struct FavouriteArtwork: View {
-    let data: TrackRowData
-    let server: ServerState
-
-    @Environment(AppSettings.self) private var settings
-    @Environment(\.prismaInk) private var ink
-    /// Read by nothing: the row reports its own problems, and a missing thumbnail
-    /// is already visible as the placeholder. `RemoteImage` needs somewhere to put it.
-    @State private var artworkError: APIError?
-
-    private let side: CGFloat = 46
-
-    var body: some View {
-        ZStack {
-            if let url = data.artworkURL, let client = artworkClient {
-                RemoteImage(client: client, reference: url, side: side, failure: $artworkError)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            } else {
-                CoverArt(cover: data.cover, side: side, cornerRadius: 10)
-            }
-        }
-        // Full strength for a file on this phone, nearly full for one the server
-        // will stream, dim for one that nothing can play right now.
-        .opacity(data.favouriteState.canPlay(server) ? (data.isOnPhone ? 1 : 0.8) : 0.5)
-        .overlay(alignment: .bottomTrailing) {
-            badge
-        }
-        .frame(width: side, height: side)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var badge: some View {
-        switch data.favouriteState {
-        case .onPhone:
-            EmptyView()
-        case .onServer:
-            symbol("externaldrive.fill")
-        case .notAcquired:
-            symbol("circle.dashed")
-        }
-    }
-
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(Color.white.opacity(0.95))
-            .frame(width: 18, height: 18)
-            .background(Color.black.opacity(0.65), in: Circle())
-            .offset(x: 4, y: 4)
-    }
-
-    /// Artwork only; without a usable address the placeholder is drawn and the
-    /// address problem is reported by whatever tries to use the server.
-    private var artworkClient: APIClient? {
-        try? settings.makeClient()
-    }
-}
-
-/// The trailing slot of a favourite: the chain's progress while one runs, the
-/// standard transfer icon while a device download does, and otherwise a download
-/// arrow that asks where the copy should go instead of starting one.
-private struct FavouriteStateSlot: View {
-    let data: TrackRowData
-    let server: ServerState
-
-    @Environment(AcquisitionCoordinator.self) private var acquisitions
-    @Environment(\.prismaInk) private var ink
-    /// Its own sheet, by value: it is opened from this button and stays up while the
-    /// row behind it changes.
-    @State private var destination: AcquisitionRequest?
-
-    var body: some View {
-        content
-            .sheet(item: $destination) { request in
-                DestinationSheet(request: request, reason: data.favouriteState.reason(title: data.title, server: server))
-            }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let record = data.acquisition, record.isActive,
-           AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures) {
-            // Held up by the server being away: standing still, so nothing turns.
-            Image(systemName: "pause.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.secondary)
-                .frame(width: 44, height: 44)
-                .accessibilityLabel("In attesa: il server non è raggiungibile")
-        } else if let record = data.acquisition, record.isActive {
-            ProgressRing(fraction: record.stage == .onServer ? record.serverProgress : nil, color: ink.accent, side: 18)
-                .frame(width: 44, height: 44)
-                .accessibilityLabel(AcquisitionText.phase(of: record, pollFailures: acquisitions.pollFailures))
-        } else if data.isOnPhone || data.isBusy || (data.downloadState == .failed && data.presence == .inLibrary) {
-            // On the phone, arriving, or a device download to retry: the icon every
-            // other screen shows, doing what it does everywhere.
-            TrackStateSlot(data: data)
-        } else {
-            Button {
-                destination = data.acquisitionRequest
-            } label: {
-                Image(systemName: "arrow.down.to.line")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(ink.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Scarica: scegli dove tenerlo")
-            .padding(.trailing, -10)
-        }
+        if missing > 0 { parts.append("\(missing) da scaricare") }
+        return parts.joined(separator: " · ")
     }
 }
 
 // MARK: - Riproduci and Casuale
-
-/// Prototype `.acts`: Riproduci filled and Casuale in glass, side by side.
-struct PlayShufflePair: View {
-    let isEnabled: Bool
-    let onPlay: () -> Void
-    let onShuffle: () -> Void
-
-    @Environment(\.prismaInk) private var ink
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: onPlay) {
-                Label("Riproduci", systemImage: "play.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ink.fillForeground)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(ink.fillBackground, in: RoundedRectangle(cornerRadius: 16))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button(action: onShuffle) {
-                Label("Casuale", systemImage: "shuffle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ink.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .prismaGlass(RoundedRectangle(cornerRadius: 16))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.45)
-    }
-}
 
 /// Riproduci and Casuale over a list of tracks, in the order given: the queue is
 /// the ones that can play now. Riproduci turns shuffle off and starts at the

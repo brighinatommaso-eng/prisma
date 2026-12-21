@@ -40,6 +40,23 @@ enum AcquisitionText {
         }
     }
 
+    /// The same, short enough to follow the artist in a track row.
+    static func rowState(of record: AcquisitionData) -> String {
+        switch record.stage {
+        case .requesting:
+            return "richiesta al server"
+        case .onServer:
+            if let percent = serverPercent(of: record) {
+                return "sul server \(percent)%"
+            }
+            return record.serverJobState == ServerJob.State.queued.rawValue ? "in coda sul server" : "sul server"
+        case .syncing, .handingOff, .deletingFromServer:
+            return "verso il telefono"
+        case .failed:
+            return "non riuscito"
+        }
+    }
+
     /// The record is held up by the server being away, whatever step it is at. A
     /// failed one is not waiting for anything.
     static func isWaitingForServer(_ record: AcquisitionData, pollFailures: Int) -> Bool {
@@ -53,8 +70,10 @@ enum AcquisitionText {
     }
 }
 
-/// The state slot of a search result that is not in the library: an arrow to
-/// acquire it, the chain's progress while it runs, retry once it failed.
+/// The state slot of a search result that is not in the library, with the symbols
+/// every track row uses: the dotted arrow to choose where to keep it, the chain's
+/// progress while it runs, the clock while the server queues it, the drive while the
+/// server is away, retry once it failed.
 struct AcquisitionStateIcon: View {
     let record: AcquisitionData?
     /// Opens the destination choice. The row owns the sheet, because the sheet
@@ -62,55 +81,47 @@ struct AcquisitionStateIcon: View {
     let onDownload: () -> Void
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
-        Group {
-            if let record {
-                switch record.stage {
-                case .failed:
-                    Button {
-                        acquisitions.retry(videoID: record.id)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(ink.favourite)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Acquisizione non riuscita. Riprova")
-                case _ where AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures):
-                    // Standing still, so nothing that turns.
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .accessibilityLabel("In attesa: il server non è raggiungibile")
-                case .onServer where record.serverJobState == ServerJob.State.queued.rawValue:
-                    Image(systemName: "clock")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .accessibilityLabel("In coda sul server")
-                case .onServer:
-                    ProgressRing(fraction: record.serverProgress, color: ink.accent, side: 18)
-                        .accessibilityLabel(AcquisitionText.phase(of: record))
-                case .requesting, .syncing, .handingOff, .deletingFromServer:
-                    ProgressRing(fraction: nil, color: ink.accent, side: 18)
-                        .accessibilityLabel(AcquisitionText.phase(of: record))
-                }
-            } else {
-                Button(action: onDownload) {
-                    Image(systemName: "arrow.down.to.line")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+        if let record {
+            switch record.stage {
+            case .failed:
+                Button {
+                    acquisitions.retry(videoID: record.id)
+                } label: {
+                    glyph("arrow.clockwise", color: PrismaColor.error)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Scarica: scegli dove tenerlo")
+                .accessibilityLabel("Acquisizione non riuscita. Riprova")
+            case _ where AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures):
+                glyph("externaldrive.badge.xmark")
+                    .accessibilityLabel("In attesa: il server non è raggiungibile")
+            case .onServer where record.serverJobState == ServerJob.State.queued.rawValue:
+                glyph("clock")
+                    .accessibilityLabel("In coda sul server")
+            case .onServer:
+                ProgressRing(fraction: record.serverProgress, color: PrismaColor.accent)
+                    .modifier(SymbolFrame())
+                    .accessibilityLabel(AcquisitionText.phase(of: record))
+            case .requesting, .syncing, .handingOff, .deletingFromServer:
+                ProgressRing(fraction: nil, color: PrismaColor.accent)
+                    .modifier(SymbolFrame())
+                    .accessibilityLabel(AcquisitionText.phase(of: record))
             }
+        } else {
+            Button(action: onDownload) {
+                glyph("arrow.down.circle.dotted")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Scarica: scegli dove tenerlo")
         }
-        .frame(width: 44, height: 44)
+    }
+
+    private func glyph(_ name: String, color: Color = PrismaColor.secondary) -> some View {
+        Image(systemName: name)
+            .font(PrismaFont.glyph)
+            .foregroundStyle(color)
+            .modifier(SymbolFrame())
     }
 }
 
@@ -120,7 +131,6 @@ struct AcquisitionProblem: View {
     let record: AcquisitionData
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -129,36 +139,24 @@ struct AcquisitionProblem: View {
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(ink.favourite)
+                    .foregroundStyle(PrismaColor.error)
             }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(ink.primary)
-            .padding(.top, 6)
+            .font(PrismaFont.detail)
+            .foregroundStyle(PrismaColor.text)
+            .padding(.top, Spacing.xs)
 
-            HStack(spacing: 20) {
-                link("Riprova") { acquisitions.retry(videoID: record.id) }
-                link("Rimuovi") { acquisitions.remove(videoID: record.id) }
+            HStack(spacing: Spacing.xl) {
+                TextAction("Riprova") { acquisitions.retry(videoID: record.id) }
+                TextAction("Rimuovi") { acquisitions.remove(videoID: record.id) }
                 Spacer(minLength: 0)
             }
         }
-    }
-
-    private func link(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ink.accentText)
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
     }
 }
 
 /// Errors from the coordinator itself, e.g. the store could not be written.
 struct AcquisitionCoordinatorError: View {
     @Environment(AcquisitionCoordinator.self) private var acquisitions
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         if let error = acquisitions.lastError {
@@ -173,60 +171,38 @@ struct AcquisitionCoordinatorError: View {
         if let notice = acquisitions.unreachableNotice {
             VStack(alignment: .leading, spacing: 0) {
                 ProblemBlock(error: notice)
-                Button {
-                    acquisitions.checkServer()
-                } label: {
-                    Text("Controlla ora")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ink.accentText)
-                        .frame(minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
+                TextAction("Controlla ora") { acquisitions.checkServer() }
             }
         }
     }
 }
 
 /// The Downloads row of a track still in the server phase, or failed before it
-/// reached the library. Same layout as a device download row.
+/// reached the library: the track row's layout, drawn from the record.
 struct AcquisitionRow: View {
     let record: AcquisitionData
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
     @Environment(AppSettings.self) private var settings
-    @Environment(\.prismaInk) private var ink
     @State private var artworkError: APIError?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.m) {
                 artwork
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(record.title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(ink.primary)
-                        .lineLimit(1)
-                    Text(AcquisitionText.phase(
-                        of: record,
-                        pollFailures: acquisitions.pollFailures,
-                        queueResumesAt: acquisitions.serverCooldownUntil
-                    ))
-                        .font(.caption)
-                        .foregroundStyle(ink.secondary)
-                        .lineLimit(1)
+                        .font(PrismaFont.rowTitle)
+                        .foregroundStyle(PrismaColor.text)
+                        .adaptiveLineLimit()
+                    RowSubtitle(artist: record.artist, state: phase)
                 }
-                Spacer(minLength: 0)
-                if !AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures),
-                   let percent = AcquisitionText.serverPercent(of: record) {
-                    Text("\(percent)%")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(ink.secondary)
-                        .frame(minWidth: 44)
-                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: Spacing.s)
+                AcquisitionStateIcon(record: record, onDownload: {})
             }
-            .frame(minHeight: 62)
-            .accessibilityElement(children: .combine)
+            .padding(.vertical, 6)
+            .frame(minHeight: RowMetrics.track)
 
             if record.stage == .failed {
                 AcquisitionProblem(record: record)
@@ -234,46 +210,38 @@ struct AcquisitionRow: View {
         }
     }
 
-    /// The search artwork with the server phase drawn over it.
+    /// The row words of every screen, with the server phase named in full here, where
+    /// it sits next to device downloads, and the queue's pause with its time.
+    private var phase: String {
+        if AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures) {
+            return "in attesa del server"
+        }
+        if let percent = AcquisitionText.serverPercent(of: record) {
+            return "download sul server \(percent)%"
+        }
+        if record.stage == .onServer, record.serverJobState == ServerJob.State.queued.rawValue,
+           let until = acquisitions.serverCooldownUntil, until > Date() {
+            return "in pausa fino alle " + until.formatted(date: .omitted, time: .shortened)
+        }
+        return AcquisitionText.rowState(of: record)
+    }
+
     private var artwork: some View {
-        ZStack {
+        Group {
             if let client = artworkClient {
-                RemoteImage(client: client, reference: record.artworkURL, side: 44, failure: $artworkError)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                RemoteImage(client: client, reference: record.artworkURL, side: CoverSize.row, failure: $artworkError)
             } else {
-                CoverPlaceholder(palette: nil, side: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-            if record.stage != .failed {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.black.opacity(0.45))
-                    .frame(width: 44, height: 44)
-                if AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures) {
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                } else if record.stage == .onServer, record.serverJobState == ServerJob.State.queued.rawValue {
-                    Image(systemName: "clock")
-                        .font(.system(size: 17))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                } else if record.stage == .onServer {
-                    ProgressRing(fraction: record.serverProgress, color: .white)
-                } else {
-                    ProgressRing(fraction: nil, color: .white)
-                }
+                CoverPlaceholder(palette: nil, side: CoverSize.row)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.cover))
         .accessibilityHidden(true)
     }
 
     /// Artwork only; without a usable address the row shows a placeholder, and the
     /// acquisition itself reports the address problem.
     private var artworkClient: APIClient? {
-        do {
-            return try settings.makeClient()
-        } catch {
-            return nil
-        }
+        try? settings.makeClient()
     }
 }
 
@@ -310,23 +278,27 @@ struct DestinationSheet: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(request.title ?? "Senza titolo")
-                            .font(.headline)
+                            .font(PrismaFont.field.weight(.semibold))
+                            .foregroundStyle(PrismaColor.text)
                         if let line = subtitle {
                             Text(line)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(PrismaFont.detail)
+                                .foregroundStyle(PrismaColor.secondary)
                         }
                         if let reason {
                             Text(reason)
-                                .font(.footnote)
-                                .padding(.top, 6)
+                                .font(PrismaFont.detail)
+                                .foregroundStyle(PrismaColor.text)
+                                .padding(.top, Spacing.s)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, Spacing.xs)
+                    .accessibilityElement(children: .combine)
                 }
+                .prismaGroup()
 
                 Section {
                     ForEach(AcquisitionDestination.allCases) { destination in
@@ -335,21 +307,24 @@ struct DestinationSheet: View {
                             acquisitions.acquire(request, destination: destination)
                             dismiss()
                         } label: {
-                            HStack(alignment: .top, spacing: 12) {
+                            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
                                 Image(systemName: destination.symbol)
-                                    .font(.system(size: 17))
-                                    .frame(width: 26)
-                                    .padding(.top, 2)
+                                    .font(PrismaFont.field)
+                                    .foregroundStyle(PrismaColor.accent)
+                                    .frame(minWidth: 26)
+                                    .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(destination.label)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(PrismaFont.field.weight(.semibold))
+                                        .foregroundStyle(PrismaColor.text)
                                     Text(destination.explanation)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .font(PrismaFont.detail)
+                                        .foregroundStyle(PrismaColor.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
-                            .frame(minHeight: 50)
+                            .padding(.vertical, Spacing.xs)
+                            .frame(minHeight: RowMetrics.button)
                             .contentShape(Rectangle())
                         }
                     }
@@ -358,7 +333,9 @@ struct DestinationSheet: View {
                 } footer: {
                     Text(footer)
                 }
+                .prismaGroup()
             }
+            .prismaGroupedList()
             .navigationTitle("Scarica")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

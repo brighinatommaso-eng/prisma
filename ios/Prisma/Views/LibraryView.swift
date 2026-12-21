@@ -15,7 +15,6 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(LibrarySync.self) private var sync
-    @Environment(\.prismaInk) private var ink
 
     @Query private var records: [SyncRecord]
 
@@ -30,10 +29,9 @@ struct LibraryView: View {
         let lastSyncAt = Projection.lastSync(records)
 
         List {
-            FilterChips(options: LibraryFilter.allCases, selection: $filter) { $0.label }
-                .padding(.top, 4)
+            FilterChips(title: "Mostra", options: LibraryFilter.allCases, selection: $filter) { $0.label }
+                .padding(.top, Spacing.m)
                 .prismaRow()
-                .listRowSeparator(.hidden)
 
             syncStatus
 
@@ -45,12 +43,11 @@ struct LibraryView: View {
             }
 
             Text(lastSyncLine(lastSyncAt))
-                .font(.caption)
-                .foregroundStyle(ink.secondary)
-                .padding(.top, 20)
-                .padding(.bottom, 12)
+                .font(PrismaFont.detail)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, Spacing.l + Spacing.xs)
+                .padding(.bottom, Spacing.m)
                 .prismaRow()
-                .listRowSeparator(.hidden)
         }
         .prismaList()
         .environment(\.editMode, $editMode)
@@ -77,6 +74,7 @@ struct LibraryView: View {
                     .disabled(sync.isSyncing)
                 } label: {
                     Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(PrismaFont.glyph)
                 }
                 .accessibilityLabel("Sincronizzazione")
             }
@@ -107,27 +105,25 @@ struct LibraryView: View {
         case .idle, .succeeded:
             if settings.savedAddress.isEmpty {
                 Text("Nessun indirizzo del server impostato: impostalo in Impostazioni per cercare e scaricare brani.")
-                    .font(.subheadline)
-                    .foregroundStyle(ink.secondary)
-                    .padding(.vertical, 12)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
+                    .padding(.top, Spacing.m)
                     .prismaRow()
-                    .listRowSeparator(.hidden)
             }
         case .syncing:
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.s) {
                 ProgressView()
-                    .tint(ink.secondary)
+                    .tint(PrismaColor.secondary)
                 Text("Sincronizzazione in corso…")
-                    .font(.footnote)
-                    .foregroundStyle(ink.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: RowMetrics.touchTarget)
+            .accessibilityElement(children: .combine)
             .prismaRow()
-            .listRowSeparator(.hidden)
         case .failed(let error):
             ProblemBlock("La sincronizzazione della libreria non è riuscita, quindi vedi quella già salvata sul telefono. " + PlainLanguage.message(for: error))
                 .prismaRow()
-                .listRowSeparator(.hidden)
         }
     }
 
@@ -135,7 +131,7 @@ struct LibraryView: View {
         guard let lastSyncAt else {
             return "Mai sincronizzata: trascina verso il basso per scaricare il catalogo dal server."
         }
-        return "Ultima sincronizzazione: " + lastSyncAt.formatted(date: .abbreviated, time: .shortened) + "."
+        return "Ultima sincronizzazione: " + lastSyncAt.formatted(date: .abbreviated, time: .shortened)
     }
 }
 
@@ -151,9 +147,11 @@ extension String {
 struct EditModeButton: View {
     @Binding var editMode: EditMode
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Button(editMode.isEditing ? "Fine" : "Modifica") {
-            withAnimation {
+            withAnimation(reduceMotion ? nil : Animation.default) {
                 editMode = editMode.isEditing ? .inactive : .active
             }
         }

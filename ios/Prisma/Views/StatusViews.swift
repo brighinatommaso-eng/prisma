@@ -9,12 +9,15 @@ struct FieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(PrismaFont.caption)
+                .foregroundStyle(PrismaColor.secondary)
             Text(value)
+                .font(PrismaFont.field)
+                .foregroundStyle(PrismaColor.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 

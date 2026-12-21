@@ -5,11 +5,12 @@ struct RootView: View {
     let model: AppModel
 
     @Environment(\.scenePhase) private var scenePhase
+    /// The window's scheme, handed to the player: see `FullPlayerView.appScheme`.
+    @Environment(\.colorScheme) private var colorScheme
     @State private var presenter = PlayerPresenter()
 
     var body: some View {
         if let services = model.services {
-            let colorScheme = services.theme.resolved.surface.colorScheme
             // Read here, in the body, so this view is drawn again when a file
             // arrives or the import ends, and the sheet below follows.
             let importing = services.importer.isActive
@@ -17,26 +18,21 @@ struct RootView: View {
             TabView {
                 Tab("Libreria", systemImage: "books.vertical") {
                     NavigationStack { tabRoot(LibraryView()) }
-                        .prismaInk()
                 }
                 Tab("Cerca", systemImage: "magnifyingglass") {
                     NavigationStack { tabRoot(SearchView()) }
-                        .prismaInk()
                 }
                 Tab("Download", systemImage: "arrow.down.circle") {
                     NavigationStack { tabRoot(DownloadsView()) }
-                        .prismaInk()
                 }
                 Tab("Impostazioni", systemImage: "gearshape") {
                     NavigationStack { tabRoot(SettingsView()) }
-                        .prismaInk()
                 }
             }
+            .modifier(MiniPlayerAccessory())
             .fullScreenCover(isPresented: $presenter.isPresented) {
-                // The ink provider reads the theme, so it sits inside the
-                // environment modifiers that supply it.
-                FullPlayerView()
-                    .prismaInk()
+                FullPlayerView(appScheme: colorScheme)
+                    .tint(PrismaColor.accent)
                     .environment(model.settings)
                     .environment(services.downloads)
                     .environment(services.playback)
@@ -48,7 +44,6 @@ struct RootView: View {
                     .environment(services.importer)
                     .environment(presenter)
                     .modelContainer(services.container)
-                    .preferredColorScheme(colorScheme)
             }
             // The preview of a Demus playlist, here rather than in a tab because the
             // file may arrive from another app with any tab showing. Presented from
@@ -58,7 +53,7 @@ struct RootView: View {
                 set: { if !$0 { services.importer.cancel() } }
             )) {
                 DemusImportSheet()
-                    .prismaInk()
+                    .tint(PrismaColor.accent)
                     .environment(model.settings)
                     .environment(services.downloads)
                     .environment(services.sync)
@@ -72,7 +67,6 @@ struct RootView: View {
                     .environment(services.importer)
                     .environment(presenter)
                     .modelContainer(services.container)
-                    .preferredColorScheme(colorScheme)
             }
             // A `.playlist` file shared from Demus, or opened from Files: iOS hands
             // over its URL because Info.plist declares the type. The player is put
@@ -95,9 +89,11 @@ struct RootView: View {
             .environment(services.importer)
             .environment(presenter)
             .modelContainer(services.container)
-            // Spec 5.5: the theme's polarity reaches the system tab bar and every
-            // glass surface through the colour scheme, not through repainted materials.
-            .preferredColorScheme(colorScheme)
+            .tint(PrismaColor.accent)
+            // Sistema, Chiaro or Scuro, for the window and everything it presents.
+            .background {
+                WindowAppearance(appearance: services.theme.appearance)
+            }
             // onChange does not fire for the scene phase at launch: continue any
             // acquisition left unfinished by the last run.
             .task {
@@ -133,18 +129,9 @@ struct RootView: View {
         }
     }
 
-    /// A tab's root screen: the theme background behind it, and the mini-player
-    /// above the tab bar. The ink is applied outside the NavigationStack, so screens
-    /// pushed inside the tab get it too.
-    ///
-    /// The mini-player shrinks the safe area of the screen beneath it so the last row
-    /// of a list scrolls clear of it. Applied inside each NavigationStack: outside,
-    /// the inset stops at the navigation stack (a UIKit container) and never reaches
-    /// the List, which is how build 8 drew the bar over the last row. When nothing
-    /// is loaded MiniPlayerView renders no view, so the inset is zero.
+    /// A tab's root screen, on the screen background.
     private func tabRoot<Content: View>(_ content: Content) -> some View {
         content
-            .miniPlayerInset()
             .themedScreenBackground()
     }
 }
