@@ -138,6 +138,8 @@ final class PlaybackEngine {
     @ObservationIgnored private var replacingItems = false
     @ObservationIgnored private var lastPersisted = Date.distantPast
     @ObservationIgnored private var artworkCache: (key: String, artwork: MPMediaItemArtwork)?
+    /// The queue slot and track the lock screen's info was last built for in full.
+    @ObservationIgnored private var nowPlayingKey: String?
 
     private enum Key {
         static let queue = "playback.queue"
@@ -637,7 +639,7 @@ final class PlaybackEngine {
             isBuffering = player.timeControlStatus != .playing
             armStreamWatchdog(reason: .starting)
         }
-        updateNowPlaying()
+        updateNowPlayingProgress()
         persist()
     }
 
@@ -645,7 +647,7 @@ final class PlaybackEngine {
         wantsToPlay = false
         disarmStreamWatchdog()
         player.pause()
-        updateNowPlaying()
+        updateNowPlayingProgress()
         persist()
     }
 
@@ -700,7 +702,7 @@ final class PlaybackEngine {
             // applies to that as to starting.
             armStreamWatchdog(reason: .starting)
         }
-        updateNowPlaying(position: target)
+        updateNowPlayingProgress(position: target)
         persist()
     }
 
@@ -1188,10 +1190,13 @@ final class PlaybackEngine {
         } else if isStreaming, wantsToPlay, status == .waitingToPlayAtSpecifiedRate {
             armStreamWatchdog(reason: .starting)
         }
+        // Every change, not only paused <-> not paused: iOS moves the lock screen's
+        // bar by itself from the last rate it was given, and the rate turns 1 only
+        // when waiting (starting, resuming, after a seek, a mid-track stall) becomes playing.
+        updateNowPlayingProgress()
         let playing = status != .paused
         guard playing != isPlaying else { return }
         isPlaying = playing
-        updateNowPlaying()
         if !playing {
             persist()
         }
@@ -1452,9 +1457,11 @@ final class PlaybackEngine {
         updateCommands()
         let center = MPNowPlayingInfoCenter.default()
         guard let track = currentTrack else {
+            nowPlayingKey = nil
             center.nowPlayingInfo = nil
             return
         }
+        nowPlayingKey = currentNowPlayingKey
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title ?? "(no title)",
             MPMediaItemPropertyArtist: track.album?.artist ?? "",
@@ -1473,6 +1480,26 @@ final class PlaybackEngine {
             info[MPMediaItemPropertyArtwork] = artwork
         }
         center.nowPlayingInfo = info
+    }
+
+    /// Position, duration and rate only, keeping title and artwork as they are, so
+    /// the lock screen's cover does not flash. A track that changed gets the full info.
+    private func updateNowPlayingProgress(position: TimeInterval? = nil) {
+        let center = MPNowPlayingInfoCenter.default()
+        guard var info = center.nowPlayingInfo, let key = nowPlayingKey, key == currentNowPlayingKey else {
+            updateNowPlaying(position: position)
+            return
+        }
+        info[MPMediaItemPropertyPlaybackDuration] = duration
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position ?? currentPosition
+        info[MPNowPlayingInfoPropertyPlaybackRate] = player.timeControlStatus == .playing ? 1.0 : 0.0
+        center.nowPlayingInfo = info
+    }
+
+    /// A playlist can hold the same track twice in a row: the slot tells them apart.
+    private var currentNowPlayingKey: String? {
+        guard let currentIndex, let id = currentTrackID else { return nil }
+        return "\(currentIndex)|\(id)"
     }
 
     /// The album cover from Application Support/Artwork, never from the network.
