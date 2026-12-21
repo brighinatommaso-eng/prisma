@@ -41,6 +41,10 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     let data: TrackRowData
     /// Where the row sits, "3 di 53", for VoiceOver only.
     let position: String?
+    /// In place of the artist, e.g. "artist · album" in Cerca.
+    let artistLine: String?
+    /// After the state, e.g. "già in questa playlist".
+    let note: String?
     let subtitle: String?
     let subtitleLineLimit: Int
     let showsDuration: Bool
@@ -66,6 +70,8 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     init(
         data: TrackRowData,
         position: String? = nil,
+        artistLine: String? = nil,
+        note: String? = nil,
         subtitle: String? = nil,
         subtitleLineLimit: Int = 1,
         showsDuration: Bool = true,
@@ -77,6 +83,8 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     ) {
         self.data = data
         self.position = position
+        self.artistLine = artistLine
+        self.note = note
         self.subtitle = subtitle
         self.subtitleLineLimit = subtitleLineLimit
         self.showsDuration = showsDuration
@@ -109,7 +117,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
                                         .lineLimit(subtitleLineLimit)
                                 }
                             } else {
-                                RowSubtitle(artist: data.artist, state: status.words)
+                                RowSubtitle(artist: artistLine ?? data.artist, state: stateWords(status))
                             }
                         }
                         Spacer(minLength: Spacing.s)
@@ -156,13 +164,18 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     /// Title, artist, where the track is — "sul telefono" too, which the row shows by
     /// showing nothing — and the duration.
     private func spokenLabel(_ status: TrackStatus) -> String {
-        let second = subtitle ?? data.artist
-        let state = subtitle == nil ? status.spoken : nil
+        let second = subtitle ?? artistLine ?? data.artist
+        let state = subtitle == nil ? [status.spoken, note].compactMap { $0 }.joined(separator: ", ") : nil
         let duration = showsDuration ? Formatting.trackTime(data.durationS) : nil
         return [position, data.title, second, state, duration]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
+    }
+
+    private func stateWords(_ status: TrackStatus) -> String? {
+        let words = [status.words, note].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
     private func tap() {
@@ -410,7 +423,7 @@ struct TrackStateSlot: View {
 }
 
 /// 44 pt of touch around a symbol that takes 24 pt of the row.
-private struct SymbolFrame: ViewModifier {
+struct SymbolFrame: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(width: RowMetrics.touchTarget, height: RowMetrics.touchTarget)

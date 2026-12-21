@@ -70,8 +70,10 @@ enum AcquisitionText {
     }
 }
 
-/// The state slot of a search result that is not in the library: an arrow to
-/// acquire it, the chain's progress while it runs, retry once it failed.
+/// The state slot of a search result that is not in the library, with the symbols
+/// every track row uses: the dotted arrow to choose where to keep it, the chain's
+/// progress while it runs, the clock while the server queues it, the drive while the
+/// server is away, retry once it failed.
 struct AcquisitionStateIcon: View {
     let record: AcquisitionData?
     /// Opens the destination choice. The row owns the sheet, because the sheet
@@ -79,55 +81,47 @@ struct AcquisitionStateIcon: View {
     let onDownload: () -> Void
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
-        Group {
-            if let record {
-                switch record.stage {
-                case .failed:
-                    Button {
-                        acquisitions.retry(videoID: record.id)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(PrismaColor.error)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Acquisizione non riuscita. Riprova")
-                case _ where AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures):
-                    // Standing still, so nothing that turns.
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .accessibilityLabel("In attesa: il server non è raggiungibile")
-                case .onServer where record.serverJobState == ServerJob.State.queued.rawValue:
-                    Image(systemName: "clock")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .accessibilityLabel("In coda sul server")
-                case .onServer:
-                    ProgressRing(fraction: record.serverProgress, color: ink.accent, side: 18)
-                        .accessibilityLabel(AcquisitionText.phase(of: record))
-                case .requesting, .syncing, .handingOff, .deletingFromServer:
-                    ProgressRing(fraction: nil, color: ink.accent, side: 18)
-                        .accessibilityLabel(AcquisitionText.phase(of: record))
-                }
-            } else {
-                Button(action: onDownload) {
-                    Image(systemName: "arrow.down.to.line")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(ink.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+        if let record {
+            switch record.stage {
+            case .failed:
+                Button {
+                    acquisitions.retry(videoID: record.id)
+                } label: {
+                    glyph("arrow.clockwise", color: PrismaColor.error)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Scarica: scegli dove tenerlo")
+                .accessibilityLabel("Acquisizione non riuscita. Riprova")
+            case _ where AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures):
+                glyph("externaldrive.badge.xmark")
+                    .accessibilityLabel("In attesa: il server non è raggiungibile")
+            case .onServer where record.serverJobState == ServerJob.State.queued.rawValue:
+                glyph("clock")
+                    .accessibilityLabel("In coda sul server")
+            case .onServer:
+                ProgressRing(fraction: record.serverProgress, color: PrismaColor.accent)
+                    .modifier(SymbolFrame())
+                    .accessibilityLabel(AcquisitionText.phase(of: record))
+            case .requesting, .syncing, .handingOff, .deletingFromServer:
+                ProgressRing(fraction: nil, color: PrismaColor.accent)
+                    .modifier(SymbolFrame())
+                    .accessibilityLabel(AcquisitionText.phase(of: record))
             }
+        } else {
+            Button(action: onDownload) {
+                glyph("arrow.down.circle.dotted")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Scarica: scegli dove tenerlo")
         }
-        .frame(width: 44, height: 44)
+    }
+
+    private func glyph(_ name: String, color: Color = PrismaColor.secondary) -> some View {
+        Image(systemName: name)
+            .font(PrismaFont.glyph)
+            .foregroundStyle(color)
+            .modifier(SymbolFrame())
     }
 }
 
@@ -137,7 +131,6 @@ struct AcquisitionProblem: View {
     let record: AcquisitionData
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -148,11 +141,11 @@ struct AcquisitionProblem: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(PrismaColor.error)
             }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(ink.primary)
-            .padding(.top, 6)
+            .font(PrismaFont.detail)
+            .foregroundStyle(PrismaColor.text)
+            .padding(.top, Spacing.xs)
 
-            HStack(spacing: 20) {
+            HStack(spacing: Spacing.xl) {
                 TextAction("Riprova") { acquisitions.retry(videoID: record.id) }
                 TextAction("Rimuovi") { acquisitions.remove(videoID: record.id) }
                 Spacer(minLength: 0)
@@ -164,7 +157,6 @@ struct AcquisitionProblem: View {
 /// Errors from the coordinator itself, e.g. the store could not be written.
 struct AcquisitionCoordinatorError: View {
     @Environment(AcquisitionCoordinator.self) private var acquisitions
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         if let error = acquisitions.lastError {
@@ -179,16 +171,7 @@ struct AcquisitionCoordinatorError: View {
         if let notice = acquisitions.unreachableNotice {
             VStack(alignment: .leading, spacing: 0) {
                 ProblemBlock(error: notice)
-                Button {
-                    acquisitions.checkServer()
-                } label: {
-                    Text("Controlla ora")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ink.accentText)
-                        .frame(minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
+                TextAction("Controlla ora") { acquisitions.checkServer() }
             }
         }
     }
