@@ -341,6 +341,7 @@ struct AcquisitionData: Identifiable, Equatable {
     /// The YouTube video id, which every action carries.
     let id: String
     let title: String
+    let artist: String?
     let artworkURL: String?
     let stage: AcquisitionStage
     let destination: AcquisitionDestination
@@ -584,6 +585,7 @@ enum Projection {
         AcquisitionData(
             id: record.videoID,
             title: record.title ?? "Senza titolo",
+            artist: record.artist,
             artworkURL: record.artworkURL,
             stage: record.stage,
             destination: record.destination,

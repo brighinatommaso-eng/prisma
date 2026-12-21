@@ -373,40 +373,38 @@ struct ImportProgressLine: View {
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
     @Environment(DemusImporter.self) private var importer
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
         let resumesAt = queueResumesAt
         // Tracks still to arrive, and the chain that fetches them has nobody to ask.
         let unreachable = !data.isFinished && acquisitions.isWaitingForServer
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Spacing.m) {
+                // In the cover's column, so the words line up with the titles below.
                 icon(resting: resumesAt != nil, unreachable: unreachable)
-                    .frame(width: 22, height: 22)
+                    .frame(width: CoverSize.row)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(ImportText.headline(data))
                         // The count changes under the eye; its digits keep their width.
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(ink.primary)
+                        .font(PrismaFont.rowTitle.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(PrismaColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail = ImportText.detail(data, queueResumesAt: resumesAt, serverUnreachable: unreachable) {
                         Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(ink.secondary)
+                            .font(PrismaFont.detail)
+                            .foregroundStyle(PrismaColor.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if data.isFinished {
+                        DismissLink { importer.forget([data.id]) }
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 12)
-            .padding(.bottom, data.isFinished ? 0 : 12)
-            .accessibilityElement(children: .combine)
-
-            if data.isFinished {
-                DismissLink { importer.forget([data.id]) }
-                    .padding(.leading, 34)
-            }
+            .padding(.top, Spacing.l)
+            .padding(.bottom, Spacing.s)
+            .accessibilityElement(children: .contain)
         }
     }
 
@@ -421,19 +419,19 @@ struct ImportProgressLine: View {
     @ViewBuilder
     private func icon(resting: Bool, unreachable: Bool) -> some View {
         if data.isFinished {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 15))
+            Image(systemName: "exclamationmark.triangle")
+                .font(PrismaFont.rowTitle)
                 .foregroundStyle(PrismaColor.error)
         } else if unreachable {
-            Image(systemName: "pause.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.secondary)
+            Image(systemName: "externaldrive.badge.xmark")
+                .font(PrismaFont.rowTitle)
+                .foregroundStyle(PrismaColor.secondary)
         } else if resting {
             Image(systemName: "clock")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(ink.secondary)
+                .font(PrismaFont.rowTitle)
+                .foregroundStyle(PrismaColor.secondary)
         } else {
-            ProgressRing(fraction: Double(data.done) / Double(max(1, data.total)), color: ink.accent, side: 18)
+            ProgressRing(fraction: Double(data.done) / Double(max(1, data.total)), color: PrismaColor.accent)
         }
     }
 }

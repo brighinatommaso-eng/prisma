@@ -178,44 +178,31 @@ struct AcquisitionCoordinatorError: View {
 }
 
 /// The Downloads row of a track still in the server phase, or failed before it
-/// reached the library. Same layout as a device download row.
+/// reached the library: the track row's layout, drawn from the record.
 struct AcquisitionRow: View {
     let record: AcquisitionData
 
     @Environment(AcquisitionCoordinator.self) private var acquisitions
     @Environment(AppSettings.self) private var settings
-    @Environment(\.prismaInk) private var ink
     @State private var artworkError: APIError?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.m) {
                 artwork
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(record.title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(ink.primary)
+                        .font(PrismaFont.rowTitle)
+                        .foregroundStyle(PrismaColor.text)
                         .lineLimit(1)
-                    Text(AcquisitionText.phase(
-                        of: record,
-                        pollFailures: acquisitions.pollFailures,
-                        queueResumesAt: acquisitions.serverCooldownUntil
-                    ))
-                        .font(.caption)
-                        .foregroundStyle(ink.secondary)
-                        .lineLimit(1)
+                    RowSubtitle(artist: record.artist, state: phase)
                 }
-                Spacer(minLength: 0)
-                if !AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures),
-                   let percent = AcquisitionText.serverPercent(of: record) {
-                    Text("\(percent)%")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(ink.secondary)
-                        .frame(minWidth: 44)
-                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: Spacing.s)
+                AcquisitionStateIcon(record: record, onDownload: {})
             }
-            .frame(minHeight: 62)
-            .accessibilityElement(children: .combine)
+            .padding(.vertical, 6)
+            .frame(minHeight: RowMetrics.track)
 
             if record.stage == .failed {
                 AcquisitionProblem(record: record)
@@ -223,46 +210,38 @@ struct AcquisitionRow: View {
         }
     }
 
-    /// The search artwork with the server phase drawn over it.
+    /// The row words of every screen, with the server phase named in full here, where
+    /// it sits next to device downloads, and the queue's pause with its time.
+    private var phase: String {
+        if AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures) {
+            return "in attesa del server"
+        }
+        if let percent = AcquisitionText.serverPercent(of: record) {
+            return "download sul server \(percent)%"
+        }
+        if record.stage == .onServer, record.serverJobState == ServerJob.State.queued.rawValue,
+           let until = acquisitions.serverCooldownUntil, until > Date() {
+            return "in pausa fino alle " + until.formatted(date: .omitted, time: .shortened)
+        }
+        return AcquisitionText.rowState(of: record)
+    }
+
     private var artwork: some View {
-        ZStack {
+        Group {
             if let client = artworkClient {
-                RemoteImage(client: client, reference: record.artworkURL, side: 44, failure: $artworkError)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                RemoteImage(client: client, reference: record.artworkURL, side: CoverSize.row, failure: $artworkError)
             } else {
-                CoverPlaceholder(palette: nil, side: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-            if record.stage != .failed {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.black.opacity(0.45))
-                    .frame(width: 44, height: 44)
-                if AcquisitionText.isWaitingForServer(record, pollFailures: acquisitions.pollFailures) {
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                } else if record.stage == .onServer, record.serverJobState == ServerJob.State.queued.rawValue {
-                    Image(systemName: "clock")
-                        .font(.system(size: 17))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                } else if record.stage == .onServer {
-                    ProgressRing(fraction: record.serverProgress, color: .white)
-                } else {
-                    ProgressRing(fraction: nil, color: .white)
-                }
+                CoverPlaceholder(palette: nil, side: CoverSize.row)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.cover))
         .accessibilityHidden(true)
     }
 
     /// Artwork only; without a usable address the row shows a placeholder, and the
     /// acquisition itself reports the address problem.
     private var artworkClient: APIClient? {
-        do {
-            return try settings.makeClient()
-        } catch {
-            return nil
-        }
+        try? settings.makeClient()
     }
 }
 

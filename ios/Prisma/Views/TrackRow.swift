@@ -45,6 +45,8 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     let artistLine: String?
     /// After the state, e.g. "già in questa playlist".
     let note: String?
+    /// In place of the state's own words, e.g. "annullato" in Download.
+    let stateWords: String?
     let subtitle: String?
     let subtitleLineLimit: Int
     let showsDuration: Bool
@@ -72,6 +74,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
         position: String? = nil,
         artistLine: String? = nil,
         note: String? = nil,
+        stateWords: String? = nil,
         subtitle: String? = nil,
         subtitleLineLimit: Int = 1,
         showsDuration: Bool = true,
@@ -85,6 +88,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
         self.position = position
         self.artistLine = artistLine
         self.note = note
+        self.stateWords = stateWords
         self.subtitle = subtitle
         self.subtitleLineLimit = subtitleLineLimit
         self.showsDuration = showsDuration
@@ -117,7 +121,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
                                         .lineLimit(subtitleLineLimit)
                                 }
                             } else {
-                                RowSubtitle(artist: artistLine ?? data.artist, state: stateWords(status))
+                                RowSubtitle(artist: artistLine ?? data.artist, state: stateLine(status))
                             }
                         }
                         Spacer(minLength: Spacing.s)
@@ -165,7 +169,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
     /// showing nothing — and the duration.
     private func spokenLabel(_ status: TrackStatus) -> String {
         let second = subtitle ?? artistLine ?? data.artist
-        let state = subtitle == nil ? [status.spoken, note].compactMap { $0 }.joined(separator: ", ") : nil
+        let state = subtitle == nil ? [stateWords ?? status.spoken, note].compactMap { $0 }.joined(separator: ", ") : nil
         let duration = showsDuration ? Formatting.trackTime(data.durationS) : nil
         return [position, data.title, second, state, duration]
             .compactMap { $0 }
@@ -173,8 +177,8 @@ struct TrackRow<Leading: View, Trailing: View>: View {
             .joined(separator: ", ")
     }
 
-    private func stateWords(_ status: TrackStatus) -> String? {
-        let words = [status.words, note].compactMap { $0 }
+    private func stateLine(_ status: TrackStatus) -> String? {
+        let words = [stateWords ?? status.words, note].compactMap { $0 }
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
