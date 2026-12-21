@@ -21,27 +21,18 @@ enum DemusFile {
     }
 }
 
-/// "Importa da Demus", in Libreria → Playlist, under Nuova playlist: opens the file
+/// "Importa da Demus", in Libreria → Playlist, beside Nuova playlist: opens the file
 /// picker and hands what was picked to `DemusImporter`. The preview that follows is
 /// `RootView`'s sheet, the same one a file opened from another app gets.
 struct DemusImportButton: View {
     @Environment(DemusImporter.self) private var importer
-    @Environment(\.prismaInk) private var ink
 
     @State private var picking = false
 
     var body: some View {
-        Button {
+        CapsuleButton(title: "Importa da Demus", systemImage: "square.and.arrow.down", font: PrismaFont.action) {
             picking = true
-        } label: {
-            Label("Importa da Demus", systemImage: "square.and.arrow.down")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ink.accentText)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .prismaRow()
         .fileImporter(isPresented: $picking, allowedContentTypes: DemusFile.pickerTypes) { result in
             switch result {
             case .success(let url):

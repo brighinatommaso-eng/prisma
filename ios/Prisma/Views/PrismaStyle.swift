@@ -108,13 +108,10 @@ struct FilterChips<Option: Hashable & Identifiable>: View {
     }
 }
 
-/// Riproduci filled in amber and Casuale in the raised colour, side by side, or one
-/// over the other at accessibility text sizes. Filled rather than glass: they belong
-/// to the content. Disabled, both turn flat and faint.
-struct PlayShufflePair: View {
-    let isEnabled: Bool
-    let onPlay: () -> Void
-    let onShuffle: () -> Void
+/// Two capsule buttons side by side, or one over the other at accessibility text
+/// sizes, where side by side would cut their labels.
+struct ButtonPair<Content: View>: View {
+    @ViewBuilder let content: Content
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -123,19 +120,38 @@ struct PlayShufflePair: View {
             ? AnyLayout(VStackLayout(spacing: Spacing.s))
             : AnyLayout(HStackLayout(spacing: Spacing.s))
         layout {
-            button("Riproduci", systemImage: "play.fill", primary: true, action: onPlay)
-            button("Casuale", systemImage: "shuffle", primary: false, action: onShuffle)
+            content
         }
-        .disabled(!isEnabled)
+    }
+}
+
+/// A filled capsule, at least 48 pt tall and growing with the text: amber for the one
+/// action that matters most on a screen, the raised colour for the others. Filled
+/// rather than glass, because it belongs to the content. Disabled, it turns flat and
+/// faint.
+struct CapsuleButton: View {
+    enum Kind {
+        case primary
+        case secondary
     }
 
-    private func button(_ title: String, systemImage: String, primary: Bool, action: @escaping () -> Void) -> some View {
-        let fill = !isEnabled ? PrismaColor.surface : primary ? PrismaColor.accentFill : PrismaColor.raised
-        let label = !isEnabled ? PrismaColor.glyph : primary ? PrismaColor.onAccentFill : PrismaColor.text
-        return Button(action: action) {
+    let title: String
+    let systemImage: String
+    var kind = Kind.secondary
+    var font = PrismaFont.button
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let fill = !isEnabled ? PrismaColor.surface : kind == .primary ? PrismaColor.accentFill : PrismaColor.raised
+        let label = !isEnabled ? PrismaColor.glyph : kind == .primary ? PrismaColor.onAccentFill : PrismaColor.text
+        Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(PrismaFont.button)
+                .font(font)
                 .foregroundStyle(label)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, Spacing.l)
                 .padding(.vertical, Spacing.s)
                 .frame(maxWidth: .infinity, minHeight: RowMetrics.button)
@@ -143,6 +159,48 @@ struct PlayShufflePair: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Riproduci and Casuale over a list of tracks.
+struct PlayShufflePair: View {
+    let isEnabled: Bool
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+
+    var body: some View {
+        ButtonPair {
+            CapsuleButton(title: "Riproduci", systemImage: "play.fill", kind: .primary, action: onPlay)
+            CapsuleButton(title: "Casuale", systemImage: "shuffle", action: onShuffle)
+        }
+        .disabled(!isEnabled)
+    }
+}
+
+/// What an empty list says instead: the placeholder cover, what is missing, and how
+/// to fill it.
+struct EmptyState: View {
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            CoverPlaceholder(palette: nil, side: CoverSize.emptyState)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.largeCover))
+                .padding(.bottom, Spacing.l + Spacing.xs)
+            Text(title)
+                .font(PrismaFont.section)
+                .foregroundStyle(PrismaColor.text)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, 6)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Spacing.l)
+        .padding(.vertical, Spacing.xxl + Spacing.s)
+        .accessibilityElement(children: .combine)
     }
 }
 

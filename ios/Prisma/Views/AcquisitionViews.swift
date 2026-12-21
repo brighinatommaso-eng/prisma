@@ -40,6 +40,23 @@ enum AcquisitionText {
         }
     }
 
+    /// The same, short enough to follow the artist in a track row.
+    static func rowState(of record: AcquisitionData) -> String {
+        switch record.stage {
+        case .requesting:
+            return "richiesta al server"
+        case .onServer:
+            if let percent = serverPercent(of: record) {
+                return "sul server \(percent)%"
+            }
+            return record.serverJobState == ServerJob.State.queued.rawValue ? "in coda sul server" : "sul server"
+        case .syncing, .handingOff, .deletingFromServer:
+            return "verso il telefono"
+        case .failed:
+            return "non riuscito"
+        }
+    }
+
     /// The record is held up by the server being away, whatever step it is at. A
     /// failed one is not waiting for anything.
     static func isWaitingForServer(_ record: AcquisitionData, pollFailures: Int) -> Bool {
