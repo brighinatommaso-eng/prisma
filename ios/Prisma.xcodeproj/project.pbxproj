@@ -186,7 +186,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 2.0;
 				PRISMA_COMMIT_SHA = local;
 				PRODUCT_BUNDLE_IDENTIFIER = com.brighina.prisma;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -222,7 +222,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 2.0;
 				PRISMA_COMMIT_SHA = local;
 				PRODUCT_BUNDLE_IDENTIFIER = com.brighina.prisma;
 				PRODUCT_NAME = "$(TARGET_NAME)";
