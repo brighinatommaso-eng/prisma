@@ -93,6 +93,7 @@ struct MiniPlayerView: View {
                 HStack(spacing: Spacing.s) {
                     if playback.lastError != nil {
                         Image(systemName: "exclamationmark.triangle")
+                            .accessibilityHidden(true)
                         Text("Errore · tocca per sapere perché")
                     } else {
                         Text("Niente in riproduzione")
@@ -223,6 +224,8 @@ struct FullPlayerView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .themedScreenBackground()
+        // VoiceOver's two-finger Z closes the player, as it closes any sheet.
+        .accessibilityAction(.escape) { dismiss() }
         // Reduce Motion: the field changes colour without a fade.
         .animation(reduceMotion ? nil : Motion.content, value: field)
         .environment(\.colorScheme, appScheme)
@@ -302,7 +305,7 @@ struct FullPlayerView: View {
                     Text(source)
                         .font(PrismaFont.detail.weight(.semibold))
                         .foregroundStyle(ink ?? PrismaColor.text)
-                        .lineLimit(1)
+                        .adaptiveLineLimit()
                 }
             }
             .frame(maxWidth: .infinity)
@@ -345,11 +348,12 @@ struct FullPlayerView: View {
                     Text(track.title)
                         .font(PrismaFont.title)
                         .foregroundStyle(PrismaColor.text)
-                        .lineLimit(2)
+                        .adaptiveLineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
                     Text(track.artist ?? "Artista sconosciuto")
                         .font(PrismaFont.rowTitle)
                         .foregroundStyle(PrismaColor.secondary)
-                        .lineLimit(1)
+                        .adaptiveLineLimit()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 FavouriteButton(draft: track.favouriteDraft, isFavourite: track.isFavourite)
@@ -400,10 +404,12 @@ struct FullPlayerView: View {
                 Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
                     .font(.largeTitle)
                     .foregroundStyle(PrismaColor.onAccentFill)
-                    .frame(width: playSide, height: playSide)
+                    // Capped: five controls that all grew with the text would no longer
+                    // fit across the screen at accessibility sizes.
+                    .frame(width: min(playSide, 88), height: min(playSide, 88))
                     .contentShape(Circle())
             }
-            .buttonStyle(.glassProminent)
+            .modifier(PlayButtonStyle())
             .buttonBorderShape(.circle)
             .tint(PrismaColor.accentFill)
             .accessibilityLabel(playback.isPlaying ? "Pausa" : "Riproduci")
@@ -440,7 +446,7 @@ struct FullPlayerView: View {
             Image(systemName: systemName)
                 .font(PrismaFont.largeGlyph)
                 .foregroundStyle(enabled ? PrismaColor.text : PrismaColor.glyph)
-                .frame(width: skipSide, height: skipSide)
+                .frame(width: min(skipSide, 64), height: min(skipSide, 64))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -468,6 +474,7 @@ struct FullPlayerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     /// What the engine did on its own, and playback errors.
@@ -549,6 +556,20 @@ private struct PresentationStyle: UIViewRepresentable {
             }
             controller.overrideUserInterfaceStyle = style
             controller.setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+}
+
+/// Glass for the play button; with Reduce Transparency the opaque prominent style, in
+/// the same amber, so the button never depends on what is behind it.
+private struct PlayButtonStyle: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.buttonStyle(.borderedProminent)
+        } else {
+            content.buttonStyle(.glassProminent)
         }
     }
 }
@@ -652,7 +673,7 @@ private struct QueueSheet: View {
                             Text(row.title)
                                 .font(PrismaFont.rowTitle)
                                 .foregroundStyle(PrismaColor.text)
-                                .lineLimit(1)
+                                .adaptiveLineLimit()
                             RowSubtitle(artist: row.artist, state: state)
                         }
                         Spacer(minLength: Spacing.s)

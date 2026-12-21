@@ -119,6 +119,7 @@ struct LibraryView: View {
                     .foregroundStyle(PrismaColor.secondary)
             }
             .frame(minHeight: RowMetrics.touchTarget)
+            .accessibilityElement(children: .combine)
             .prismaRow()
         case .failed(let error):
             ProblemBlock("La sincronizzazione della libreria non è riuscita, quindi vedi quella già salvata sul telefono. " + PlainLanguage.message(for: error))
@@ -146,9 +147,11 @@ extension String {
 struct EditModeButton: View {
     @Binding var editMode: EditMode
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Button(editMode.isEditing ? "Fine" : "Modifica") {
-            withAnimation {
+            withAnimation(reduceMotion ? nil : Animation.default) {
                 editMode = editMode.isEditing ? .inactive : .active
             }
         }

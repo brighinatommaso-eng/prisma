@@ -105,6 +105,7 @@ struct SearchScreen: View {
                         .foregroundStyle(PrismaColor.secondary)
                 }
                 .frame(minHeight: RowMetrics.touchTarget)
+                .accessibilityElement(children: .combine)
                 .prismaRow()
             case .failed(let error):
                 ProblemBlock("La ricerca non è riuscita. " + PlainLanguage.message(for: error))
@@ -222,7 +223,7 @@ private struct SongRow: View {
                             Text(song.title ?? "Senza titolo")
                                 .font(PrismaFont.rowTitle)
                                 .foregroundStyle(PrismaColor.text)
-                                .lineLimit(1)
+                                .adaptiveLineLimit()
                             RowSubtitle(artist: artistLine, state: remoteState)
                         }
                         Spacer(minLength: Spacing.s)
@@ -233,6 +234,13 @@ private struct SongRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(pending == nil ? "Scegli dove scaricare il brano" : "")
+                // What the long press and the swipe offer, for VoiceOver's Actions.
+                .accessibilityActions {
+                    favouriteButton
+                    if pending == nil {
+                        Button("Scarica…") { destination = request }
+                    }
+                }
 
                 if let playlist {
                     playlistPlus(playlist)

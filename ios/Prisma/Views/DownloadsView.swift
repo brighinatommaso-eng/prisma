@@ -102,14 +102,21 @@ struct DownloadsView: View {
                 }
                 DismissLink { downloads.clearNotices() }
             }
-            HStack(spacing: Spacing.s) {
-                TextAction(downloads.isChecking ? "Controllo dei trasferimenti…" : "Controlla i trasferimenti") {
-                    downloads.checkTransfers(reason: "controllo manuale")
-                }
-                .disabled(downloads.isChecking)
-                if downloads.isChecking {
+            if downloads.isChecking {
+                // Plain text, not a disabled action: the system dims a disabled one
+                // below AA, and this line says what is happening.
+                HStack(spacing: Spacing.s) {
+                    Text("Controllo dei trasferimenti…")
+                        .font(PrismaFont.action)
+                        .foregroundStyle(PrismaColor.secondary)
                     ProgressView()
                         .tint(PrismaColor.secondary)
+                }
+                .frame(minHeight: RowMetrics.touchTarget)
+                .accessibilityElement(children: .combine)
+            } else {
+                TextAction("Controlla i trasferimenti") {
+                    downloads.checkTransfers(reason: "controllo manuale")
                 }
             }
             Text("Riavvia i download che iOS ha perso, per esempio dopo aver chiuso l'app dal selettore. Succede anche da solo a ogni apertura.")

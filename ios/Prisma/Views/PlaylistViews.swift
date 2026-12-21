@@ -224,7 +224,7 @@ private struct PlaylistSummaryRow: View {
                 Text(summary.name)
                     .font(PrismaFont.rowTitle.weight(.medium))
                     .foregroundStyle(PrismaColor.text)
-                    .lineLimit(1)
+                    .adaptiveLineLimit()
                 Text(Formatting.trackSummary(summary.tracks))
                     .font(PrismaFont.detail)
                     .foregroundStyle(PrismaColor.secondary)
@@ -460,6 +460,7 @@ struct PlaylistDetailView: View {
                         .foregroundStyle(PrismaColor.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
             }
             .padding(.top, Spacing.s)
             .padding(.bottom, Spacing.xs)

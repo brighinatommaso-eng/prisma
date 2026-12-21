@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(ThemeSettings.self) private var theme
     @Environment(ServerReachability.self) private var reachability
     @Environment(CollectionSync.self) private var collection
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var draft = ""
     @State private var draftLoaded = false
@@ -76,17 +77,20 @@ struct SettingsView: View {
 
     private var serverSection: some View {
         Section {
-            HStack(spacing: Spacing.l) {
+            rowLayout {
                 Text("Indirizzo")
                     .foregroundStyle(PrismaColor.text)
+                    // The field below carries the name, so VoiceOver says it once.
+                    .accessibilityHidden(true)
                 TextField("http://nome-server:8000", text: $draft)
+                    .accessibilityLabel("Indirizzo")
                     .keyboardType(.URL)
                     .textContentType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                     .onSubmit { save() }
-                    .multilineTextAlignment(.trailing)
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                     .foregroundStyle(PrismaColor.secondary)
             }
             .font(PrismaFont.field)
@@ -220,14 +224,24 @@ struct SettingsView: View {
     }
 
     private func valueRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
-        HStack(spacing: Spacing.l) {
+        rowLayout {
             Text(label)
                 .foregroundStyle(PrismaColor.text)
-            Spacer(minLength: 0)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
             value()
         }
         .font(PrismaFont.field)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Label and value side by side, or one over the other at accessibility sizes,
+    /// where half a row each would break long words such as "Sincronizzazione".
+    private var rowLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(spacing: Spacing.l))
     }
 
     /// Prototype `.f.act`: an amber action filling its row.

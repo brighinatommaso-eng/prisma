@@ -167,12 +167,14 @@ private struct FavouritePickerLine: View {
     var body: some View {
         HStack(spacing: Spacing.m) {
             CoverArt(cover: row.track.cover, side: CoverSize.row, cornerRadius: Radius.cover)
+                // Dimmed on its own: opacity over the text would take it below AA.
+                .opacity(row.isInPlaylist ? 0.55 : 1)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.track.title)
                     .font(PrismaFont.rowTitle)
-                    .foregroundStyle(PrismaColor.text)
-                    .lineLimit(1)
+                    .foregroundStyle(row.isInPlaylist ? PrismaColor.secondary : PrismaColor.text)
+                    .adaptiveLineLimit()
                 if row.isInPlaylist {
                     RowSubtitle(artist: nil, state: "già in questa playlist")
                 } else {
@@ -189,7 +191,6 @@ private struct FavouritePickerLine: View {
         }
         .frame(minHeight: RowMetrics.track)
         .contentShape(Rectangle())
-        .opacity(row.isInPlaylist ? 0.55 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }

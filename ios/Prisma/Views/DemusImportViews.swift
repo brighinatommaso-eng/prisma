@@ -91,6 +91,7 @@ struct DemusImportSheet: View {
                                 .foregroundStyle(PrismaColor.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        .accessibilityElement(children: .combine)
                     } footer: {
                         Text("Il server legge soltanto il file: finché non tocchi Importa non cambia nulla, né qui né lì.")
                     }
@@ -244,6 +245,7 @@ struct DemusImportSheet: View {
                     .font(PrismaFont.field)
                     .foregroundStyle(PrismaColor.accent)
                     .frame(minWidth: 26)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(PrismaFont.field.weight(.semibold))

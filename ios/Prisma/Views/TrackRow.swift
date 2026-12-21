@@ -112,7 +112,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
                             Text(data.title)
                                 .font(isCurrent ? PrismaFont.rowTitle.weight(.medium) : PrismaFont.rowTitle)
                                 .foregroundStyle(isCurrent ? PrismaColor.accent : status.isDimmed ? PrismaColor.secondary : PrismaColor.text)
-                                .lineLimit(1)
+                                .adaptiveLineLimit()
                             if let subtitle {
                                 if !subtitle.isEmpty {
                                     Text(subtitle)
@@ -551,6 +551,11 @@ struct TrackMenu: ViewModifier {
             .swipeActions(edge: .trailing) {
                 trailingSwipes
             }
+            // The same actions for VoiceOver, which cannot long-press or swipe a row.
+            .accessibilityActions {
+                menuItems
+                transferSwipes
+            }
             .sheet(isPresented: $addingToPlaylist) {
                 // By id: the sheet stays up on its own and the row behind it can be
                 // deleted while it is open.
@@ -657,6 +662,11 @@ struct TrackMenu: ViewModifier {
                 removeFromPlaylist(placement)
             }
         }
+        transferSwipes
+    }
+
+    @ViewBuilder
+    private var transferSwipes: some View {
         switch data.downloadState {
         case .queued, .downloading:
             Button("Annulla") {
@@ -751,6 +761,9 @@ struct CollectionMenu: ViewModifier {
         VStack(alignment: .leading, spacing: 0) {
             content
                 .contextMenu {
+                    menuItems
+                }
+                .accessibilityActions {
                     menuItems
                 }
             problems

@@ -46,6 +46,22 @@ extension View {
     func prismaGlass<S: Shape>(_ shape: S) -> some View {
         modifier(PrismaGlass(shape: shape))
     }
+
+    /// One line at the default sizes; at accessibility sizes the text wraps instead of
+    /// being cut, because a title is what its row is for.
+    func adaptiveLineLimit(_ limit: Int = 1) -> some View {
+        modifier(AdaptiveLineLimit(limit: limit))
+    }
+}
+
+struct AdaptiveLineLimit: ViewModifier {
+    let limit: Int
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        content.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : limit)
+    }
 }
 
 struct PrismaGlass<S: Shape>: ViewModifier {
@@ -91,15 +107,30 @@ struct FilterChips<Option: Hashable & Identifiable>: View {
     @Binding var selection: Option
     let label: (Option) -> String
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        Picker(title, selection: $selection) {
-            ForEach(options) { option in
-                Text(label(option)).tag(option)
+        if dynamicTypeSize.isAccessibilitySize {
+            // The segmented control does not grow with the text, so at accessibility
+            // sizes the same choice is a menu, whose text does.
+            Picker(title, selection: $selection) {
+                choices
             }
+            .pickerStyle(.menu)
+        } else {
+            Picker(title, selection: $selection) {
+                choices
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.large)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.large)
+    }
+
+    private var choices: some View {
+        ForEach(options) { option in
+            Text(label(option)).tag(option)
+        }
     }
 }
 
@@ -145,7 +176,8 @@ struct CapsuleButton: View {
             Label(title, systemImage: systemImage)
                 .font(font)
                 .foregroundStyle(label)
-                .lineLimit(2)
+                // Grows with the text: a capped label would be cut at accessibility sizes.
+                .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Spacing.l)
                 .padding(.vertical, Spacing.s)
@@ -228,16 +260,25 @@ struct RowSubtitle: View {
     let artist: String?
     let state: String?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(spacing: 0) {
-            if let artist {
-                Text(artist)
-                    .lineLimit(1)
-            }
-            if let state {
-                Text(artist == nil ? state : " · " + state)
-                    .lineLimit(1)
-                    .layoutPriority(1)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Room to wrap: neither the artist nor the state is cut.
+                Text([artist, state].compactMap { $0 }.joined(separator: " · "))
+            } else {
+                HStack(spacing: 0) {
+                    if let artist {
+                        Text(artist)
+                            .lineLimit(1)
+                    }
+                    if let state {
+                        Text(artist == nil ? state : " · " + state)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
+                }
             }
         }
         .font(PrismaFont.detail)
@@ -305,7 +346,8 @@ struct ProgressRing: View {
             }
             .frame(width: side * scale, height: side * scale)
             .accessibilityElement()
-            .accessibilityLabel("Download al \(Int((fraction * 100).rounded())) percento")
+            .accessibilityLabel("Download")
+            .accessibilityValue("\(Int((min(1, max(0, fraction)) * 100).rounded())) percento")
         } else {
             ProgressView()
                 .tint(color)

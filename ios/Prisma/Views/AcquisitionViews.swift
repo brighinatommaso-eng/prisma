@@ -194,7 +194,7 @@ struct AcquisitionRow: View {
                     Text(record.title)
                         .font(PrismaFont.rowTitle)
                         .foregroundStyle(PrismaColor.text)
-                        .lineLimit(1)
+                        .adaptiveLineLimit()
                     RowSubtitle(artist: record.artist, state: phase)
                 }
                 .accessibilityElement(children: .combine)
@@ -296,6 +296,7 @@ struct DestinationSheet: View {
                         }
                     }
                     .padding(.vertical, Spacing.xs)
+                    .accessibilityElement(children: .combine)
                 }
                 .prismaGroup()
 
@@ -311,6 +312,7 @@ struct DestinationSheet: View {
                                     .font(PrismaFont.field)
                                     .foregroundStyle(PrismaColor.accent)
                                     .frame(minWidth: 26)
+                                    .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(destination.label)
                                         .font(PrismaFont.field.weight(.semibold))
