@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
-    @Environment(ThemeEngine.self) private var theme
+    @Environment(ThemeSettings.self) private var theme
     @Environment(ServerReachability.self) private var reachability
     @Environment(CollectionSync.self) private var collection
     @Environment(\.prismaInk) private var ink
@@ -55,47 +55,10 @@ struct SettingsView: View {
                 serverCard
 
                 SectionLabel("Aspetto")
-                FilterChips(options: ThemeMode.allCases, selection: Binding(
-                    get: { theme.mode },
-                    set: { theme.setMode($0) }
-                )) { $0.displayName }
-                if theme.mode == .preset {
-                    presetGrid
-                        .padding(.top, 8)
-                }
-                if theme.mode == .adaptive {
-                    Text("Adattivo segue i colori dell'album in riproduzione; senza musica usa il preset Prisma.")
-                        .font(.caption)
-                        .foregroundStyle(ink.secondary)
-                        .padding(.top, 6)
-                }
-                if let problem = theme.settingsProblem {
-                    ProblemBlock(problem)
-                        .padding(.top, 6)
-                }
+                appearance
 
                 SectionLabel("Info")
                 infoCard
-
-                NavigationLink {
-                    ThemeInspectorView()
-                } label: {
-                    HStack {
-                        Text("Ispettore del tema (strumento di sviluppo)")
-                            .font(.subheadline)
-                            .foregroundStyle(ink.primary)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(ink.secondary)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 50)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .prismaGlass(RoundedRectangle(cornerRadius: 20))
-                .padding(.top, 12)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
@@ -252,45 +215,15 @@ struct SettingsView: View {
 
     // MARK: - Appearance
 
-    /// Prototype `.presets`: three columns of swatches, the selected one outlined.
-    private var presetGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 3), spacing: 9) {
-            ForEach(ThemeCatalog.presets) { preset in
-                let selected = theme.presetID == preset.id
-                Button {
-                    theme.setPreset(id: preset.id)
-                } label: {
-                    VStack(spacing: 6) {
-                        HStack(spacing: 0) {
-                            ForEach(Array(preset.hexes.enumerated()), id: \.offset) { _, hex in
-                                let rgb = RGBColor(hex: hex) ?? ThemeCatalog.auraBackground
-                                Rectangle()
-                                    .fill(Color(red: rgb.red, green: rgb.green, blue: rgb.blue))
-                            }
-                        }
-                        .frame(height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        Text(preset.name)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(ink.primary)
-                            .lineLimit(1)
-                    }
-                    .padding(8)
-                    .frame(minHeight: 44)
-                    .prismaGlass(RoundedRectangle(cornerRadius: 14))
-                    .overlay {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 15)
-                                .stroke(ink.primary, lineWidth: 2)
-                                .padding(-1)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Preset \(preset.name)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+    private var appearance: some View {
+        @Bindable var theme = theme
+        return VStack(alignment: .leading, spacing: Spacing.s) {
+            FilterChips(title: "Aspetto", options: AppAppearance.allCases, selection: $theme.appearance) { $0.label }
+            Toggle("Colori della copertina nel player", isOn: $theme.usesCoverField)
+                .font(PrismaFont.field)
+                .foregroundStyle(PrismaColor.text)
+                .tint(PrismaColor.accentFill)
+                .frame(minHeight: RowMetrics.setting)
         }
     }
 

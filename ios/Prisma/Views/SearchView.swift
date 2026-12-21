@@ -13,14 +13,13 @@ struct SearchView: View {
 /// of its own, with the playlist as the place a chosen result also goes.
 ///
 /// Presented rather than switched to, so the playlist is still underneath when it
-/// closes. The theme is applied here again because a sheet is a presentation of its
-/// own: the ink, the background and the colour scheme the tab gets from `RootView`.
+/// closes. The background and the tint are applied here again because a sheet is a
+/// presentation of its own.
 struct PlaylistSearchSheet: View {
     /// By id: the sheet stays up while the playlist changes behind it, and says so if
     /// it is deleted meanwhile.
     let playlistID: UUID
 
-    @Environment(ThemeEngine.self) private var theme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -33,8 +32,7 @@ struct PlaylistSearchSheet: View {
                     }
                 }
         }
-        .prismaInk()
-        .preferredColorScheme(theme.resolved.surface.colorScheme)
+        .tint(PrismaColor.accent)
     }
 }
 

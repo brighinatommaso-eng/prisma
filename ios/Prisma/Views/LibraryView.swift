@@ -30,7 +30,7 @@ struct LibraryView: View {
         let lastSyncAt = Projection.lastSync(records)
 
         List {
-            FilterChips(options: LibraryFilter.allCases, selection: $filter) { $0.label }
+            FilterChips(title: "Mostra", options: LibraryFilter.allCases, selection: $filter) { $0.label }
                 .padding(.top, 4)
                 .prismaRow()
                 .listRowSeparator(.hidden)

@@ -27,21 +27,20 @@ struct RemoteImage: View {
 
     var body: some View {
         ZStack {
-            Rectangle()
-                .fill(Color.gray.opacity(0.35))
             switch phase {
             case .loading:
+                PrismaColor.raised
                 ProgressView()
             case .noReference:
-                Image(systemName: "music.note")
-                    .foregroundStyle(Color.white.opacity(0.7))
+                CoverPlaceholder(palette: nil, side: side)
             case .loaded(let image):
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
             case .failed:
+                PrismaColor.raised
                 Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(Color.white.opacity(0.8))
+                    .foregroundStyle(PrismaColor.glyph)
             }
         }
         .frame(width: side, height: side)

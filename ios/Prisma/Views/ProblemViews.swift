@@ -137,7 +137,7 @@ struct ProblemBlock: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(ink.favourite)
+                .foregroundStyle(PrismaColor.error)
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(ink.primary)
@@ -229,7 +229,7 @@ struct DownloadStateIcon: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(ink.favourite)
+                            .foregroundStyle(PrismaColor.error)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }

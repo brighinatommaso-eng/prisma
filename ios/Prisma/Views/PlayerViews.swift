@@ -183,7 +183,9 @@ struct MiniPlayerView: View {
 struct FullPlayerView: View {
     @Environment(PlaybackEngine.self) private var playback
     @Environment(PlayerPresenter.self) private var presenter
+    @Environment(ThemeSettings.self) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.prismaInk) private var ink
     /// The heart is whether the playing track is in Preferiti, which only this says.
     @Query private var favourites: [FavouriteTrack]
@@ -194,15 +196,34 @@ struct FullPlayerView: View {
     var body: some View {
         // The one place this screen reads the store.
         let track = Projection.nowPlaying(playback.currentTrack, favourites: favourites)
+        // The palette arrives with the projected row, as a value.
+        let field = theme.usesCoverField ? CoverField(palette: track?.cover.palette) : nil
 
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
                     if let track {
-                        topBar(source: presenter.sourceName ?? track.albumTitle ?? "Libreria")
-                        nowPlaying(track, width: proxy.size.width - 52, height: proxy.size.height)
+                        let side = max(120, min(proxy.size.width - 52, proxy.size.height * 0.45))
+                        VStack(spacing: 0) {
+                            topBar(source: presenter.sourceName ?? track.albumTitle ?? "Libreria", on: field)
+                            CoverArt(cover: track.cover, side: side, cornerRadius: Radius.largeCover)
+                                .padding(.top, 22)
+                        }
+                        .padding(.bottom, field == nil ? 0 : Spacing.m)
+                        .background {
+                            if let field {
+                                // Up past the status bar and any overscroll, out to the
+                                // screen's edges, and down by the hem.
+                                CoverFieldView(field: field)
+                                    .padding(.top, -1000)
+                                    .padding(.horizontal, -26)
+                                    .padding(.bottom, -CoverFieldView.hemHeight)
+                            }
+                        }
+                        .animation(reduceMotion ? nil : Motion.content, value: field)
+                        nowPlaying(track, hasField: field != nil)
                     } else {
-                        topBar(source: nil)
+                        topBar(source: nil, on: nil)
                         Text("Non c'è niente in riproduzione. Tocca un brano in Libreria: se è sul telefono parte subito, se è solo sul server parte in streaming quando il server risponde.")
                             .font(.subheadline)
                             .foregroundStyle(ink.secondary)
@@ -237,15 +258,18 @@ struct FullPlayerView: View {
         }
     }
 
-    /// Prototype `.ptop`.
-    private func topBar(source: String?) -> some View {
-        HStack(spacing: 0) {
+    /// Close, where playback started, and more actions. Over the cover's field they
+    /// take the field's own ink.
+    private func topBar(source: String?, on field: CoverField?) -> some View {
+        let primary = field?.ink.color ?? PrismaColor.text
+        let secondary = field?.ink.color ?? PrismaColor.secondary
+        return HStack(spacing: 0) {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(ink.primary)
+                    .foregroundStyle(primary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -257,13 +281,11 @@ struct FullPlayerView: View {
             if let source {
                 VStack(spacing: 2) {
                     Text("In riproduzione da")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.3)
-                        .textCase(.uppercase)
-                        .foregroundStyle(ink.secondary)
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(secondary)
                     Text(source)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(ink.primary)
+                        .foregroundStyle(primary)
                         .lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
@@ -286,7 +308,7 @@ struct FullPlayerView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(ink.primary)
+                    .foregroundStyle(primary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -295,14 +317,7 @@ struct FullPlayerView: View {
     }
 
     @ViewBuilder
-    private func nowPlaying(_ track: TrackRowData, width: CGFloat, height: CGFloat) -> some View {
-        let side = max(120, min(width, height * 0.45))
-
-        // Prototype `.part`: large, radius 24, deep shadow.
-        CoverArt(cover: track.cover, side: side, cornerRadius: 24)
-            .shadow(color: .black.opacity(0.7), radius: 32, y: 24)
-            .padding(.top, 22)
-
+    private func nowPlaying(_ track: TrackRowData, hasField: Bool) -> some View {
         // Prototype `.prow`.
         HStack(alignment: .bottom, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
@@ -319,7 +334,8 @@ struct FullPlayerView: View {
             FavouriteButton(draft: track.favouriteDraft, isFavourite: track.isFavourite, glyphSize: 23)
                 .padding(.bottom, -6)
         }
-        .padding(.top, 28)
+        // Clear of the hem, which hangs 56 pt under the field.
+        .padding(.top, hasField ? 68 : 28)
 
         // Where this track's audio is coming from, because it changes what happens
         // if the network goes: a file keeps playing, a stream does not.
@@ -470,7 +486,7 @@ struct FullPlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Coda")
             Spacer()
-            AirPlayButton(tint: UIColor(red: ink.secondaryRGB.red, green: ink.secondaryRGB.green, blue: ink.secondaryRGB.blue, alpha: 1))
+            AirPlayButton(tint: PrismaColor.secondaryUI)
                 .frame(width: 44, height: 44)
                 .accessibilityLabel("AirPlay")
         }

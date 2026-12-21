@@ -90,21 +90,12 @@ struct PlaylistStoreMessages: View {
     }
 }
 
-/// A small "Chiudi" link, 44 pt tall.
+/// Chiudi, under a message the user has read.
 struct DismissLink: View {
     let action: () -> Void
 
-    @Environment(\.prismaInk) private var ink
-
     var body: some View {
-        Button(action: action) {
-            Text("Chiudi")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ink.accentText)
-                .frame(minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
+        TextAction("Chiudi", action: action)
     }
 }
 
@@ -927,43 +918,6 @@ private struct FavouriteStateSlot: View {
 }
 
 // MARK: - Riproduci and Casuale
-
-/// Prototype `.acts`: Riproduci filled and Casuale in glass, side by side.
-struct PlayShufflePair: View {
-    let isEnabled: Bool
-    let onPlay: () -> Void
-    let onShuffle: () -> Void
-
-    @Environment(\.prismaInk) private var ink
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: onPlay) {
-                Label("Riproduci", systemImage: "play.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ink.fillForeground)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(ink.fillBackground, in: RoundedRectangle(cornerRadius: 16))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button(action: onShuffle) {
-                Label("Casuale", systemImage: "shuffle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ink.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .prismaGlass(RoundedRectangle(cornerRadius: 16))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.45)
-    }
-}
 
 /// Riproduci and Casuale over a list of tracks, in the order given: the queue is
 /// the ones that can play now. Riproduci turns shuffle off and starts at the

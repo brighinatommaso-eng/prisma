@@ -432,7 +432,7 @@ struct ImportProgressLine: View {
         if data.isFinished {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 15))
-                .foregroundStyle(ink.favourite)
+                .foregroundStyle(PrismaColor.error)
         } else if unreachable {
             Image(systemName: "pause.fill")
                 .font(.system(size: 13, weight: .medium))

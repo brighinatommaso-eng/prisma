@@ -74,7 +74,7 @@ struct AcquisitionStateIcon: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(ink.favourite)
+                            .foregroundStyle(PrismaColor.error)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -129,29 +129,18 @@ struct AcquisitionProblem: View {
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(ink.favourite)
+                    .foregroundStyle(PrismaColor.error)
             }
             .font(.footnote.weight(.medium))
             .foregroundStyle(ink.primary)
             .padding(.top, 6)
 
             HStack(spacing: 20) {
-                link("Riprova") { acquisitions.retry(videoID: record.id) }
-                link("Rimuovi") { acquisitions.remove(videoID: record.id) }
+                TextAction("Riprova") { acquisitions.retry(videoID: record.id) }
+                TextAction("Rimuovi") { acquisitions.remove(videoID: record.id) }
                 Spacer(minLength: 0)
             }
         }
-    }
-
-    private func link(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ink.accentText)
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
     }
 }
 
