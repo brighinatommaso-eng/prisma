@@ -676,7 +676,7 @@ struct FavouritesContent: View {
             )
             .prismaRow()
         } else {
-            Text(Self.summary(of: rows, server: server))
+            Text(Self.summary(of: rows))
                 .font(PrismaFont.detail)
                 .foregroundStyle(PrismaColor.secondary)
                 .padding(.top, Spacing.l)
@@ -707,16 +707,17 @@ struct FavouritesContent: View {
 
     /// How the collection is spread over the three states, counted from the values
     /// the projection produced, and what the server's state makes of it.
-    static func summary(of rows: [TrackRowData], server: ServerState) -> String {
+    /// In the rows' own words, so a count and the rows it counts agree.
+    static func summary(of rows: [TrackRowData]) -> String {
         let onPhone = rows.filter { $0.favouriteState == .onPhone }.count
         let onServer = rows.filter { $0.favouriteState == .onServer }.count
         let missing = rows.filter { $0.favouriteState == .notAcquired }.count
         var parts = [Formatting.trackCount(rows.count)]
         if onPhone > 0 { parts.append("\(onPhone) sul telefono") }
         if onServer > 0 {
-            parts.append(server == .unreachable ? "\(onServer) solo sul server" : "\(onServer) in streaming")
+            parts.append("\(onServer) solo sul server")
         }
-        if missing > 0 { parts.append(missing == 1 ? "1 mancante" : "\(missing) mancanti") }
+        if missing > 0 { parts.append("\(missing) da scaricare") }
         return parts.joined(separator: " · ")
     }
 }
