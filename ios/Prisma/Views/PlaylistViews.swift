@@ -253,8 +253,8 @@ struct PlaylistDetailView: View {
     @Environment(PlayerPresenter.self) private var presenter
     @Environment(ServerReachability.self) private var reachability
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \Playlist.sortPosition) private var playlists: [Playlist]
     @Query private var allEntries: [PlaylistEntry]
     /// A slot added from Cerca has no library row until its track is acquired, and
@@ -300,6 +300,7 @@ struct PlaylistDetailView: View {
                     }
                 } label: {
                     Image(systemName: "plus")
+                        .font(PrismaFont.glyph)
                 }
                 .accessibilityLabel("Aggiungi brani")
             }
@@ -328,6 +329,7 @@ struct PlaylistDetailView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
+                        .font(PrismaFont.glyph)
                 }
                 .accessibilityLabel("Altre azioni")
             }
@@ -368,23 +370,25 @@ struct PlaylistDetailView: View {
     private func content(_ data: PlaylistData) -> some View {
         header(data)
             .prismaRow()
-            .listRowSeparator(.hidden, edges: .top)
 
         PlaylistStoreMessages()
 
         if data.rows.isEmpty {
-            Text("Questa playlist è vuota. Tocca + qui sopra per aggiungere brani dai preferiti o cercandoli, oppure tieni premuto su un brano in Libreria o Cerca.")
-                .font(.subheadline)
-                .foregroundStyle(ink.secondary)
-                .padding(.vertical, 12)
-                .prismaRow()
+            EmptyState(
+                title: "Playlist vuota",
+                message: "Tocca + qui sopra per aggiungere brani dai preferiti o cercandoli, oppure tieni premuto su un brano in Libreria o Cerca."
+            )
+            .prismaRow()
         }
 
         ForEach(Array(data.rows.enumerated()), id: \.element.id) { index, row in
+            // The cover takes the number's place; VoiceOver still says where it is.
+            let position = "\(index + 1) di \(data.rows.count)"
             Group {
                 if let track = row.track {
                     TrackRow(
                         data: track,
+                        position: position,
                         placement: PlaylistPlacement(playlistID: data.id, entryID: row.entryID),
                         // A track on neither the phone nor the server — added with
                         // the plus — asks where to keep it when tapped, as it does
@@ -395,16 +399,14 @@ struct PlaylistDetailView: View {
                             play(fromEntryAt: index)
                         }
                     ) {
-                        Text("\(index + 1)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(ink.secondary)
-                            .frame(width: 18, alignment: .leading)
+                        TrackArtwork(data: track)
                     }
                 } else {
                     MissingEntryRow(
                         playlistID: data.id,
                         entryID: row.entryID,
-                        reason: row.missing ?? .leftTheLibrary
+                        reason: row.missing ?? .leftTheLibrary,
+                        position: position
                     )
                 }
             }
@@ -417,17 +419,11 @@ struct PlaylistDetailView: View {
         // Two different kinds of missing, and only one of them is a download this
         // screen can start: the server has to have the file.
         if data.downloadableCount > 0 {
-            Button {
+            TextAction(data.downloadableCount == 1 ? "Scarica 1 brano mancante" : "Scarica \(data.downloadableCount) brani mancanti") {
                 guard let playlist = ModelLookup.playlist(playlistID, in: context) else { return }
                 store.downloadMissing(in: playlist)
-            } label: {
-                Text(data.downloadableCount == 1 ? "Scarica 1 brano mancante" : "Scarica \(data.downloadableCount) brani mancanti")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(ink.accentText)
-                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .padding(.top, Spacing.s)
             .prismaRow()
         }
 
@@ -435,44 +431,49 @@ struct PlaylistDetailView: View {
         // rows themselves, which ask where to keep the track when tapped.
         if data.notAcquiredCount > 0 {
             Text(data.notAcquiredCount == 1
-                 ? "1 brano non è né sul telefono né sul server: toccalo per scegliere dove scaricarlo."
-                 : "\(data.notAcquiredCount) brani non sono né sul telefono né sul server: tocca ciascuno per scegliere dove scaricarlo.")
-                .font(.caption)
-                .foregroundStyle(ink.secondary)
-                .padding(.vertical, 8)
+                 ? "1 brano non è né sul telefono né sul server: toccalo per scegliere dove scaricarlo"
+                 : "\(data.notAcquiredCount) brani non sono né sul telefono né sul server: tocca ciascuno per scegliere dove scaricarlo")
+                .font(PrismaFont.detail)
+                .foregroundStyle(PrismaColor.secondary)
+                .padding(.top, Spacing.xs)
+                .padding(.bottom, Spacing.l)
                 .prismaRow()
         }
     }
 
-    /// Mosaic, name, "N brani · N min", then Riproduci and Casuale side by side.
-    /// Long press on the mosaic and name offers the playlist-wide actions of
-    /// `CollectionMenu`; the buttons keep their own press.
+    /// Mosaic on the left, name and length on the right (one over the other at
+    /// accessibility text sizes), then Riproduci and Casuale. Long press on the
+    /// mosaic and name offers the playlist-wide actions of `CollectionMenu`; the
+    /// buttons keep their own press.
     private func header(_ data: PlaylistData) -> some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                PlaylistMosaic(covers: data.covers, side: 160, cornerRadius: 20)
-                    .shadow(color: .black.opacity(0.6), radius: 23, y: 18)
-                    .padding(.top, 20)
-                Text(data.name)
-                    .font(.title.weight(.heavy))
-                    .foregroundStyle(ink.primary)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 18)
-                Text(Formatting.trackSummary(data.tracks))
-                    .font(.footnote)
-                    .foregroundStyle(ink.secondary)
-                    .padding(.top, 5)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.m))
+            : AnyLayout(HStackLayout(spacing: Spacing.l))
+        // What can play now, which with the server answering includes the entries
+        // that are only on it.
+        let playable = data.playable(ServerState(reachability.isReachable))
+        return VStack(alignment: .leading, spacing: 0) {
+            layout {
+                PlaylistMosaic(covers: data.covers, side: CoverSize.header, cornerRadius: Radius.largeCover)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(data.name)
+                        .font(PrismaFont.title)
+                        .foregroundStyle(PrismaColor.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(Formatting.trackSummary(data.tracks))
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(PrismaColor.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity)
+            .padding(.top, Spacing.s)
+            .padding(.bottom, Spacing.xs)
             .modifier(CollectionMenu(
                 tracks: data.tracks,
                 name: data.name,
                 problemKey: "playlist-\(data.id.uuidString)"
             ))
 
-            // What can play now, which with the server answering includes the
-            // entries that are only on it.
-            let playable = data.playable(ServerState(reachability.isReachable))
             PlayShufflePair(isEnabled: !playable.isEmpty) {
                 guard let first = playable.first else { return }
                 // Riproduci plays in playlist order, even if shuffle was left on.
@@ -485,10 +486,8 @@ struct PlaylistDetailView: View {
                 presenter.sourceName = data.name
                 store.playShuffled(playlist)
             }
-            .padding(.top, 20)
+            .padding(.vertical, Spacing.m)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 22)
     }
 
     private func play(fromEntryAt index: Int) {
@@ -515,28 +514,26 @@ private struct MissingEntryRow: View {
     let playlistID: UUID
     let entryID: UUID
     let reason: MissingEntryReason
+    /// "3 di 53", for VoiceOver, like the track rows around it.
+    let position: String
 
     @Environment(PlaylistStore.self) private var store
     @Environment(\.modelContext) private var context
-    @Environment(\.prismaInk) private var ink
 
     var body: some View {
-        HStack {
+        HStack(spacing: Spacing.m) {
+            CoverPlaceholder(palette: nil, side: CoverSize.row)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.cover))
+                .opacity(0.45)
             Text(reason.text)
-                .font(.subheadline)
-                .foregroundStyle(ink.secondary)
-            Spacer(minLength: 0)
-            Button {
-                remove()
-            } label: {
-                Text("Rimuovi")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(ink.accentText)
-                    .frame(minWidth: 44, minHeight: 50)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
+                .font(PrismaFont.rowTitle)
+                .foregroundStyle(PrismaColor.secondary)
+                .accessibilityLabel("\(position), \(reason.text)")
+            Spacer(minLength: Spacing.s)
+            TextAction("Rimuovi") { remove() }
         }
+        .padding(.vertical, 6)
+        .frame(minHeight: RowMetrics.track)
         .swipeActions(edge: .trailing) {
             Button("Rimuovi", role: .destructive) {
                 remove()
@@ -601,8 +598,8 @@ struct AddToPlaylistSheet: View {
             Text(track.title)
             if let albumLine {
                 Text(albumLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             }
         }
 
@@ -630,8 +627,8 @@ struct AddToPlaylistSheet: View {
                         Text(target.name)
                         Text(Formatting.trackCount(target.entryCount)
                              + (target.holdsTrack ? " · contiene già questo brano, verrà aggiunto di nuovo" : ""))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(PrismaFont.detail)
+                            .foregroundStyle(PrismaColor.secondary)
                     }
                 }
             }

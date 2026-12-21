@@ -96,22 +96,6 @@ enum FavouriteState: Equatable, Sendable {
     /// Neither the server nor this phone has it.
     case notAcquired
 
-    /// The row's subtitle prefix, so the state is legible without tapping.
-    func label(_ server: ServerState) -> String {
-        switch self {
-        case .onPhone:
-            return "Sul telefono"
-        case .onServer:
-            switch server {
-            case .reachable: return "Sul server · in streaming"
-            case .unreachable: return "Sul server · non raggiungibile"
-            case .unknown: return "Sul server"
-            }
-        case .notAcquired:
-            return "Non ancora scaricato"
-        }
-    }
-
     /// Whether this state can produce audio with the server in this state.
     func canPlay(_ server: ServerState) -> Bool {
         switch self {

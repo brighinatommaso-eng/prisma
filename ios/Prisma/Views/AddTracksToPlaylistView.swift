@@ -108,12 +108,12 @@ struct AddFavouritesToPlaylistSheet: View {
         Section {
             if data.rows.isEmpty {
                 Text("Nessun preferito. Chiudi e scegli Cerca dal + della playlist per trovare un brano.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             } else if data.addableCount == 0 {
                 Text("Tutti i preferiti sono già in questa playlist.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             }
             ForEach(data.rows) { row in
                 Button {
@@ -165,49 +165,54 @@ private struct FavouritePickerLine: View {
     let isPicked: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            CoverArt(cover: row.track.cover, side: 40, cornerRadius: 8)
-                .opacity(row.isInPlaylist ? 0.5 : 1)
+        HStack(spacing: Spacing.m) {
+            CoverArt(cover: row.track.cover, side: CoverSize.row, cornerRadius: Radius.cover)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.track.title)
+                    .font(PrismaFont.rowTitle)
+                    .foregroundStyle(PrismaColor.text)
                     .lineLimit(1)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if row.isInPlaylist {
+                    RowSubtitle(artist: nil, state: "già in questa playlist")
+                } else {
+                    RowSubtitle(artist: row.track.artist, state: state)
+                }
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: Spacing.s)
             Text(Formatting.trackTime(row.track.durationS))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(PrismaFont.time)
+                .foregroundStyle(PrismaColor.secondary)
             marker
+                .font(PrismaFont.glyph)
+                .frame(minWidth: RowMetrics.touchTarget)
         }
-        .frame(minHeight: 50)
+        .frame(minHeight: RowMetrics.track)
         .contentShape(Rectangle())
         .opacity(row.isInPlaylist ? 0.55 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 
-    private var subtitle: String {
-        if row.isInPlaylist {
-            return "Già in questa playlist"
+    /// After the artist, and only when the track is not on the phone, as in every
+    /// track row.
+    private var state: String? {
+        switch row.track.favouriteState {
+        case .onPhone: return nil
+        case .onServer: return server == .unreachable ? "server non raggiungibile" : "solo sul server"
+        case .notAcquired: return "da scaricare"
         }
-        return [row.track.favouriteState.label(server), row.track.artist]
-            .compactMap { $0 }
-            .joined(separator: " · ")
     }
 
     @ViewBuilder
     private var marker: some View {
         if row.isInPlaylist {
             Image(systemName: "checkmark.circle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PrismaColor.glyph)
                 .accessibilityLabel("Già nella playlist")
         } else {
             Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(isPicked ? Color.accentColor : Color.secondary)
+                .foregroundStyle(isPicked ? PrismaColor.accent : PrismaColor.glyph)
                 .accessibilityLabel(isPicked ? "Scelto" : "Non scelto")
         }
     }

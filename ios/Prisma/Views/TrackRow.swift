@@ -39,6 +39,8 @@ struct PlaylistPlacement: Equatable {
 /// queue is the track's album.
 struct TrackRow<Leading: View, Trailing: View>: View {
     let data: TrackRowData
+    /// Where the row sits, "3 di 53", for VoiceOver only.
+    let position: String?
     let subtitle: String?
     let subtitleLineLimit: Int
     let showsDuration: Bool
@@ -63,6 +65,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
 
     init(
         data: TrackRowData,
+        position: String? = nil,
         subtitle: String? = nil,
         subtitleLineLimit: Int = 1,
         showsDuration: Bool = true,
@@ -73,6 +76,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.data = data
+        self.position = position
         self.subtitle = subtitle
         self.subtitleLineLimit = subtitleLineLimit
         self.showsDuration = showsDuration
@@ -155,7 +159,7 @@ struct TrackRow<Leading: View, Trailing: View>: View {
         let second = subtitle ?? data.artist
         let state = subtitle == nil ? status.spoken : nil
         let duration = showsDuration ? Formatting.trackTime(data.durationS) : nil
-        return [data.title, second, state, duration]
+        return [position, data.title, second, state, duration]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
@@ -205,6 +209,7 @@ extension TrackRow where Trailing == TrackStateSlot {
     /// A row with the standard state symbol before the duration.
     init(
         data: TrackRowData,
+        position: String? = nil,
         subtitle: String? = nil,
         placement: PlaylistPlacement? = nil,
         choosesDestination: Bool = false,
@@ -213,6 +218,7 @@ extension TrackRow where Trailing == TrackStateSlot {
     ) {
         self.init(
             data: data,
+            position: position,
             subtitle: subtitle,
             placement: placement,
             choosesDestination: choosesDestination,
