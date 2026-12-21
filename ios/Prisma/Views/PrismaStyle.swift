@@ -1,25 +1,6 @@
 import Foundation
 import SwiftUI
 
-// MARK: - Ink: the old colour names, over the new tokens
-
-/// The names screens not yet redesigned still read their colours by. Every value is a
-/// token from `PrismaColor` now, the same in every screen, so nothing is computed per
-/// theme any more. Goes when the last screen reads `PrismaColor` directly.
-nonisolated struct PrismaInk: Equatable, Sendable {
-    var primary: Color { PrismaColor.text }
-    var secondary: Color { PrismaColor.secondary }
-    /// Checks, the equaliser, progress rings.
-    var accent: Color { PrismaColor.accent }
-    var accentText: Color { PrismaColor.accent }
-    var favourite: Color { PrismaColor.heart }
-    var hairline: Color { PrismaColor.hairline }
-}
-
-extension EnvironmentValues {
-    nonisolated var prismaInk: PrismaInk { PrismaInk() }
-}
-
 // MARK: - Screens and lists
 
 extension View {
@@ -36,6 +17,20 @@ extension View {
     func prismaList() -> some View {
         listStyle(.plain)
             .environment(\.defaultMinListRowHeight, RowMetrics.touchTarget)
+    }
+
+    /// The system grouped list of Impostazioni and of the sheets that ask a question:
+    /// opaque groups on the screen's background, never glass. Put `prismaGroup()` on
+    /// each Section.
+    func prismaGroupedList() -> some View {
+        listStyle(.insetGrouped)
+            .environment(\.defaultMinListRowHeight, RowMetrics.setting)
+            .themedScreenBackground()
+    }
+
+    /// A group's rows on the opaque surface.
+    func prismaGroup() -> some View {
+        listRowBackground(PrismaColor.surface)
     }
 
     /// A content row on the screen's background, 16 pt from each edge, with no
@@ -270,7 +265,7 @@ struct EqualizerBars: View {
             let time = context.date.timeIntervalSinceReferenceDate
             HStack(alignment: .bottom, spacing: height / 7) {
                 ForEach(0..<4, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 1)
+                    Capsule()
                         .fill(PrismaColor.accent)
                         .frame(width: height * 3 / 14, height: height * CGFloat(scale(index, time: time, animating: animating)))
                 }

@@ -117,11 +117,11 @@ enum PlainLanguage {
 
 // MARK: - Problem
 
-/// A problem stated in full, in plain language, with a warning icon.
+/// Prototype `.pb`: a problem stated in full, in plain language, after a warning
+/// icon in the error colour. The words stay in the text colour, so they read at AA
+/// on every surface.
 struct ProblemBlock: View {
     let text: String
-
-    @Environment(\.prismaInk) private var ink
 
     init(_ text: String) {
         self.text = text
@@ -136,12 +136,12 @@ struct ProblemBlock: View {
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(PrismaColor.error)
         }
-        .font(.footnote.weight(.medium))
-        .foregroundStyle(ink.primary)
-        .padding(.vertical, 6)
+        .font(PrismaFont.detail)
+        .foregroundStyle(PrismaColor.text)
+        .padding(.vertical, Spacing.s)
     }
 }
 

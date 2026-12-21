@@ -83,29 +83,32 @@ struct DemusImportSheet: View {
                     EmptyView()
                 case .parsing(let fileName):
                     Section {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Spacing.m) {
                             ProgressView()
+                                .tint(PrismaColor.secondaryUI)
                             Text("Lettura di “\(fileName)” sul server…")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(PrismaFont.field)
+                                .foregroundStyle(PrismaColor.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(minHeight: 44)
                     } footer: {
                         Text("Il server legge soltanto il file: finché non tocchi Importa non cambia nulla, né qui né lì.")
                     }
+                    .prismaGroup()
                 case .failed(let error):
                     Section {
                         ProblemBlock(error: error)
                     } footer: {
                         Text("Non è stato importato nulla.")
                     }
+                    .prismaGroup()
                 case .preview:
                     if let preview {
                         content(preview, space: space)
                     }
                 }
             }
+            .prismaGroupedList()
             .navigationTitle("Importa da Demus")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -153,21 +156,22 @@ struct DemusImportSheet: View {
     @ViewBuilder
     private func content(_ preview: DemusPreviewData, space: DemusSpace?) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(preview.name)
-                    .font(.headline)
+                    .font(PrismaFont.field.weight(.semibold))
+                    .foregroundStyle(PrismaColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(Formatting.trackCount(preview.songCount) + " · " + preview.totalDuration)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.detail)
+                    .foregroundStyle(PrismaColor.secondary)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, Spacing.xs)
             .accessibilityElement(children: .combine)
 
             if preview.trackCount == 0 {
                 Text("Il file non contiene nessun brano, quindi non c'è niente da importare.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(PrismaFont.field)
+                    .foregroundStyle(PrismaColor.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 FieldRow(label: "Già nei preferiti", value: Self.share(preview.alreadyFavourite, of: preview.trackCount))
@@ -182,12 +186,13 @@ struct DemusImportSheet: View {
                 }
                 if preview.repeated > 0 {
                     Text(Self.repeated(preview.repeated, distinct: preview.trackCount))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(PrismaColor.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+        .prismaGroup()
 
         if preview.trackCount > 0, let existing = preview.existing {
             Section {
@@ -210,6 +215,7 @@ struct DemusImportSheet: View {
                     Text("Ci sono \(existing.sameNameCount) playlist con questo nome: l'aggiornamento va nella prima dell'elenco in Libreria.")
                 }
             }
+            .prismaGroup()
         }
 
         if preview.trackCount > 0 {
@@ -233,26 +239,28 @@ struct DemusImportSheet: View {
         return Button {
             choice = value
         } label: {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17))
-                    .frame(width: 26)
-                    .padding(.top, 2)
+                    .font(PrismaFont.field)
+                    .foregroundStyle(PrismaColor.accent)
+                    .frame(minWidth: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(PrismaFont.field.weight(.semibold))
+                        .foregroundStyle(PrismaColor.text)
                     Text(explanation)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(PrismaFont.detail)
+                        .foregroundStyle(PrismaColor.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isChosen ? Color.accentColor : Color.secondary)
-                    .padding(.top, 2)
+                    .font(PrismaFont.field)
+                    .foregroundStyle(isChosen ? PrismaColor.accent : PrismaColor.glyph)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 50)
+            .padding(.vertical, Spacing.xs)
+            .frame(minHeight: RowMetrics.button)
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(isChosen ? .isSelected : [])

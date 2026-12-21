@@ -278,23 +278,26 @@ struct DestinationSheet: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(request.title ?? "Senza titolo")
-                            .font(.headline)
+                            .font(PrismaFont.field.weight(.semibold))
+                            .foregroundStyle(PrismaColor.text)
                         if let line = subtitle {
                             Text(line)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(PrismaFont.detail)
+                                .foregroundStyle(PrismaColor.secondary)
                         }
                         if let reason {
                             Text(reason)
-                                .font(.footnote)
-                                .padding(.top, 6)
+                                .font(PrismaFont.detail)
+                                .foregroundStyle(PrismaColor.text)
+                                .padding(.top, Spacing.s)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, Spacing.xs)
                 }
+                .prismaGroup()
 
                 Section {
                     ForEach(AcquisitionDestination.allCases) { destination in
@@ -303,21 +306,23 @@ struct DestinationSheet: View {
                             acquisitions.acquire(request, destination: destination)
                             dismiss()
                         } label: {
-                            HStack(alignment: .top, spacing: 12) {
+                            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
                                 Image(systemName: destination.symbol)
-                                    .font(.system(size: 17))
-                                    .frame(width: 26)
-                                    .padding(.top, 2)
+                                    .font(PrismaFont.field)
+                                    .foregroundStyle(PrismaColor.accent)
+                                    .frame(minWidth: 26)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(destination.label)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(PrismaFont.field.weight(.semibold))
+                                        .foregroundStyle(PrismaColor.text)
                                     Text(destination.explanation)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .font(PrismaFont.detail)
+                                        .foregroundStyle(PrismaColor.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
-                            .frame(minHeight: 50)
+                            .padding(.vertical, Spacing.xs)
+                            .frame(minHeight: RowMetrics.button)
                             .contentShape(Rectangle())
                         }
                     }
@@ -326,7 +331,9 @@ struct DestinationSheet: View {
                 } footer: {
                     Text(footer)
                 }
+                .prismaGroup()
             }
+            .prismaGroupedList()
             .navigationTitle("Scarica")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
