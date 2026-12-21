@@ -109,7 +109,7 @@ struct DownloadsView: View {
                 .disabled(downloads.isChecking)
                 if downloads.isChecking {
                     ProgressView()
-                        .tint(PrismaColor.secondaryUI)
+                        .tint(PrismaColor.secondary)
                 }
             }
             Text("Riavvia i download che iOS ha perso, per esempio dopo aver chiuso l'app dal selettore. Succede anche da solo a ogni apertura.")

@@ -126,7 +126,7 @@ struct SettingsView: View {
         case .loading:
             HStack(spacing: Spacing.s) {
                 ProgressView()
-                    .tint(PrismaColor.secondaryUI)
+                    .tint(PrismaColor.secondary)
                 Text("Verifica…")
                     .foregroundStyle(PrismaColor.secondary)
             }

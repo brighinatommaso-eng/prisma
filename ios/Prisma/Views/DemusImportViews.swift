@@ -85,7 +85,7 @@ struct DemusImportSheet: View {
                     Section {
                         HStack(spacing: Spacing.m) {
                             ProgressView()
-                                .tint(PrismaColor.secondaryUI)
+                                .tint(PrismaColor.secondary)
                             Text("Lettura di “\(fileName)” sul server…")
                                 .font(PrismaFont.field)
                                 .foregroundStyle(PrismaColor.secondary)
