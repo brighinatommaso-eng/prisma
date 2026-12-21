@@ -19,7 +19,7 @@ Un'app musicale personale su un solo iPhone, con libreria offline. L'utente cerc
 - Importare le playlist esportate dall'app Demus: ricreare la playlist con lo stesso nome e
   lo stesso ordine, mettere ogni brano nei preferiti e scaricarlo su server e iPhone.
 - Funzionare identica in casa e fuori, senza esporre porte su internet.
-- Avere un'interfaccia curata, conforme a Liquid Glass, con tema configurabile.
+- Avere un'interfaccia curata, conforme a Liquid Glass, chiara o scura come il sistema.
 
 ### Cosa NON deve fare (fuori scope, esplicito)
 
@@ -104,7 +104,7 @@ Il contenitore M4A supporta anche i tag MP4 con copertina incorporata, quindi i 
 
 ### 3.3 Estrazione della palette lato server
 
-L'estetica Prisma richiede 4 colori dominanti per brano, usati per costruire l'aura di sfondo. Farlo sul telefono significherebbe analizzare un'immagine ad ogni cambio traccia.
+Il player usa i 4 colori dominanti della copertina per il suo campo colore (§5.4). Farlo sul telefono significherebbe analizzare un'immagine ad ogni cambio traccia.
 
 Si fa invece **una volta sola, sul server, al momento del download**: Pillow quantizza la copertina, si scartano i colori troppo scuri o desaturati, si ordinano per frequenza, si salvano quattro hex in SQLite. L'app li riceve già pronti dentro il JSON del brano. Costo sul telefono: zero.
 
@@ -233,7 +233,7 @@ finisce.
 - *Aperture.* Ogni lista (playlist, Preferiti) ricorda i brani che hanno aperto gli ultimi 3 shuffle: nessuno di loro apre il prossimo, salvo che la lista non abbia altro.
 - *Server non ancora contattato.* Se alla pressione di Casuale la raggiungibilità non è ancora nota, la coda parte con i brani sul telefono; quelli solo sul server entrano mescolati nella parte non ancora ascoltata quando il server risponde, e vengono lasciati fuori se non risponde. Senza brani sul telefono si tentano quelli in streaming, come prima.
 
-**`ThemeEngine`** — vedi sotto.
+**`ThemeSettings`** — Sistema / Chiaro / Scuro e il campo colore del player: §5.4.
 
 **`LibraryStore`** — SwiftData, sincronizzazione incrementale via `/library/delta`.
 
@@ -274,154 +274,166 @@ riproduzione.
 
 ## 5. Design system — Prisma
 
-Riferimento visivo: `docs/prisma-prototipo.html`, prototipo interattivo delle cinque
-schermate. In caso di divergenza tra questo testo e il prototipo, vince il prototipo per
-la disposizione e questo testo per i valori.
+Riferimento visivo: `docs/prisma-redesign.html`, la proposta approvata con le schermate
+principali in chiaro e in scuro, i componenti e i simboli di stato. Valori e regole sono
+in `ios/Prisma/Theme/Tokens.swift`; in caso di divergenza vince il codice per i valori e
+questo testo per le regole.
 
 ### 5.1 Principio
 
-Apple divide ogni interfaccia iOS 26 in due strati e la regola è esplicita: **il Liquid
-Glass va solo sul functional layer**. Controlli, tab bar, toolbar, overlay transitori.
-Mai sul content layer — liste di brani, griglie di copertine, testo lungo.
+La pulizia e la gerarchia di Apple Music con la densità di informazioni di Spotify. Il
+colore viene dalle copertine; l'interfaccia intorno è neutra. Nessuna sfumatura di
+colore, nessuna sfocatura dietro il testo, nessuna ombra sui contenuti, nessun riquadro
+dentro un riquadro.
 
-In Prisma quindi: aura colorata sul fondo, contenuto direttamente sopra senza superfici
-proprie — le righe sono trasparenti e l'aura si vede attraverso di esse (vedi 5.8) — e
-vetro solo su tab bar, mini-player, campo di ricerca, chip e pulsante play principale.
+L'identità viene dall'icona: quattro bande piatte e ondulate (blu, rosa, ambra, verde
+acqua) affiancate senza sfumature. Ne derivano l'accento ambra, il cuore rosa e la
+firma: il bordo ondulato, usato solo nell'orlo del campo colore del player e nelle
+copertine segnaposto.
 
-### 5.2 Le quattro modalità
+Il Liquid Glass resta solo sul livello funzionale (regola di Apple per iOS 26): tab
+bar, mini-player, barre di navigazione, chiusura e menu del player, pulsante play.
+Mai su liste, copertine, gruppi di Impostazioni o fogli.
 
-Selezionabili in Impostazioni → Aspetto.
+### 5.2 Colori
 
-| Modalità | Comportamento |
+Ogni colore ha un valore scuro e uno chiaro e segue da solo lo stile dell'interfaccia.
+
+| Ruolo | Scuro | Chiaro | Uso |
+|---|---|---|---|
+| Fondo | `#0B0C0E` | `#FFFFFF` | ogni schermata |
+| Superficie | `#17181B` | `#F2F3F5` | gruppi di Impostazioni, fogli, pulsante disattivato |
+| Rialzo | `#232529` | `#E6E8EB` | Casuale, filtro, campo di ricerca, copertina vuota |
+| Testo | `#F3F4F6` | `#131417` | titoli, nomi |
+| Testo secondario | `#A3A7AF` | `#5C6068` | artista, durata, spiegazioni |
+| Solo simboli | `#7B8089` | `#767B84` | simboli e testo disattivato, mai testo da leggere |
+| Ambra | `#FBA402` | `#AD4800` | brano in riproduzione, scheda attiva, azioni di testo |
+| Ambra piena | `#FBA402` | `#FBA402` | Riproduci, play; testo sopra `#1B1200` |
+| Cuore | `#E73B86` | `#D92B77` | solo il cuore |
+| Errore | `#FF7161` | `#C4281C` | solo gli errori |
+
+Contrasto misurato su fondo, superficie e rialzo: testo e testo secondario almeno
+4,5:1, ambra, cuore ed errore almeno 3,75:1 come simboli e 4,5:1 come testo dove fanno
+da testo; l'ambra piena con il suo testo 9,19:1. Fili sottili: il testo al 10%.
+
+### 5.3 Tipografia, spazi, raggi, movimento
+
+- **Testo**: SF Pro attraverso gli stili di sistema, quindi Dynamic Type ovunque e
+  nessuna misura fissa. `.largeTitle` bold per i titoli delle schede, `.title2` bold per
+  il nome di una playlist e il titolo nel player, `.title3` semibold per le sezioni,
+  `.body` per i campi, `.callout` per il titolo di un brano (semibold nei pulsanti),
+  `.subheadline` semibold per le azioni di testo, `.footnote` per artista, durate ed
+  errori (cifre tabulari per i tempi). I simboli usano uno stile di testo e crescono
+  con esso.
+- **Spazi**: 4, 8, 12, 16, 24, 32. Margine dello schermo 16.
+- **Raggi**: 4 copertina in riga, 8 copertina grande, 24 gruppi; pulsanti e campi sono
+  capsule.
+- **Altezze minime** (crescono con il testo): riga brano 56, riga playlist 72, riga di
+  Impostazioni 48, pulsante 48, area di tocco 44.
+- **Copertine**: 32 nel mini-player, 44 nelle righe, 56 nelle righe playlist, 128
+  nell'intestazione, a tutta larghezza meno i margini nel player.
+- **Movimento**: una curva, 150 ms per pressioni e cambi di stato, 250 ms per il campo
+  colore del player. Le barre del brano in riproduzione sono l'unica animazione continua.
+
+### 5.4 Aspetto
+
+In Impostazioni → Aspetto: **Sistema / Chiaro / Scuro** e l'interruttore **Colori
+della copertina nel player**.
+
+Lo stile si applica alla finestra (`overrideUserInterfaceStyle`), non con
+`.preferredColorScheme`: player, fogli e avvisi lo ereditano, e Sistema torna davvero a
+seguire iOS anche nei fogli già aperti.
+
+**Campo colore del player.** Con l'interruttore acceso, dietro la parte alta del player
+c'è un colore piatto preso dalla palette della copertina (i quattro colori che il server
+calcola, §3.3), chiuso in basso dal bordo ondulato. Regola: tra i tre colori che non sono
+il dominante, il più saturo con luminosità HLS ≥ 0,15 e saturazione ≥ 0,20; nessun campo
+senza palette, con una palette non valida o con una copertina grigia o quasi nera. Il
+testo sopra il campo è nero o bianco puro, quello con più contrasto: su qualunque colore
+piatto almeno 4,58:1. La barra di stato segue lo stesso inchiostro. La palette arriva al
+player dentro la riga proiettata (`TrackRowData.cover.palette`), mai letta da SwiftData
+in una view. Regola e migrazione stanno in `Theme/ThemeLogic.swift`, testate in
+`ios/LogicTests`.
+
+**Migrazione** dal motore dei temi precedente (chiavi `theme.mode` e `theme.preset`,
+lette e lasciate al loro posto): Bianco → Chiaro senza campo; Nero → Scuro senza campo;
+Adattivo o Preset → Scuro con campo; niente salvato → Sistema con campo. Nessun avviso.
+
+### 5.5 Componenti
+
+- **Riga brano**: una sola, su ogni schermata. Copertina 44, titolo, sottotitolo, durata
+  al margine destro in una colonna. Il sottotitolo è sempre prima l'artista; lo stato
+  segue solo quando non è quello normale ("Ida Corsari · solo sul server"), e se manca
+  spazio si accorcia l'artista, mai lo stato. Nessun simbolo per un brano sul telefono;
+  il simbolo compare prima della durata solo per gli stati da notare, con area di tocco
+  44. VoiceOver legge comunque lo stato, "sul telefono" compreso. Nelle playlist la
+  copertina sostituisce il numero e VoiceOver legge la posizione ("3 di 53").
+- **Simboli di stato**, uno per significato:
+
+  | Stato | Simbolo | Parole dopo l'artista |
+  |---|---|---|
+  | Sul telefono | nessuno | nessuna |
+  | In riproduzione | quattro barre ambra, ferme con Riduci movimento | quelle dello stato |
+  | Solo sul server | `arrow.down.circle` | "solo sul server" |
+  | Da scaricare | `arrow.down.circle.dotted`, riga attenuata | "da scaricare" |
+  | Download in corso | anello | "download 62%" |
+  | In coda | `clock` | "in coda" |
+  | In attesa del server | `externaldrive.badge.xmark` | "in attesa del server" |
+  | Non riuscito | `arrow.clockwise` rosso | "non riuscito", con la frase completa e Riprova sotto |
+
+  In Cerca lo stato "da scaricare" è quello normale e non ha parole. In Download la fase
+  è scritta per intero ("download sul server 34%", "download sul telefono 62%").
+- **Intestazione playlist**: mosaico 128 a sinistra, nome e "N brani · durata" a destra;
+  in verticale con i caratteri di accessibilità. Sotto, Riproduci e Casuale.
+- **Riproduci / Casuale**: capsule piene alte almeno 48, ambra e rialzo, non in vetro;
+  disattivate con colori propri, non con l'opacità. In verticale con i caratteri di
+  accessibilità.
+- **Mini-player**: nello slot nativo `tabViewBottomAccessory` sopra la tab bar, il vetro
+  lo disegna il sistema. Copertina, titolo, artista, cuore, play/pausa, successivo,
+  linea di avanzamento. Attesa dell'audio ed errore prendono il posto dell'artista,
+  quindi l'altezza non cambia. Visibile anche senza brano quando c'è un errore di
+  riproduzione.
+- **Player**: campo colore (§5.4), chiusura e menu in vetro, copertina con raggio 8 e
+  senza ombra, titolo e artista con il cuore, barra di avanzamento, trasporto con play
+  `.glassProminent` ambra, casuale e ripeti in ambra quando attivi, coda e AirPlay in
+  basso.
+- **Cerca**: campo di ricerca nativo, la ricerca parte con Invio. A destra una sola
+  azione, lo stesso slot di stato delle altre schermate; Preferito sta nel menu a
+  pressione lunga e nello scorrimento, come su ogni riga. Nella ricerca aperta dal + di
+  una playlist l'unica azione è + / spunta, e lo stato va nel sottotitolo.
+- **Impostazioni e fogli** (Scarica, import Demus, aggiunta brani, coda): elenchi di
+  sistema a gruppi su superfici opache.
+- **Errori**: una frase completa in linguaggio semplice con la causa probabile e cosa
+  controllare, il triangolo nel colore d'errore, e Riprova o Chiudi come azione di
+  testo. Nessun dato diagnostico nell'interfaccia (dimensioni in byte, millisecondi, id,
+  codici grezzi).
+- **Stati vuoti**: copertina segnaposto, titolo e una frase che dice cosa fare.
+
+### 5.6 Accessibilità
+
+- **Dynamic Type**: solo stili di testo; righe, pulsanti e intestazioni crescono invece
+  di tagliare, e passano in verticale alle misure di accessibilità.
+- **Contrasto**: AA in chiaro e in scuro (§5.2), anche sul campo colore (§5.4).
+- **VoiceOver**: ogni simbolo e pulsante ha un'etichetta; una riga si legge come titolo,
+  artista, stato, durata.
+- **Riduci trasparenza**: il vetro diventa opaco (`opaqueBar`, `#1D1F23` / `#F7F7F9`).
+- **Riduci movimento**: barre ferme, il campo colore cambia senza animazione.
+
+### 5.7 Struttura delle schermate
+
+Quattro tab (Libreria, Cerca, Download, Impostazioni), il player a schermo intero e la
+pagina playlist spinta dentro Libreria. Il mini-player compare sopra la tab bar su ogni
+tab e su ogni schermata spinta, e scompare nel player.
+
+| Schermata | Contenuto |
 |---|---|
-| **Adattivo** | L'aura usa la palette del brano in riproduzione, cioè i quattro colori che il backend calcola al download e consegna nel campo `palette`. Cambia a ogni traccia con una transizione animata. È l'identità dell'app. |
-| **Preset** | Palette fissa scelta tra le dodici della tabella 5.3. L'aura resta ferma. |
-| **Nero** | Nessuna aura. Fondo pieno `#08090A`, neutro. Il vetro resta identico alla modalità scura. Massima leggibilità e minimo consumo su OLED. |
-| **Bianco** | Nessuna aura. Fondo pieno `#EFEFF2`. **Il vetro si inverte** — vedi 5.5. |
+| **Libreria** | Titolo grande, sincronizzazione in alto a destra, filtro Preferiti / Playlist. Preferiti: riepilogo, Riproduci / Casuale, brani, ultima sincronizzazione. Playlist: Nuova playlist e Importa da Demus affiancati, le playlist con mosaico 56, Modifica per riordinare. |
+| **Playlist** | Modifica, + e … in alto; intestazione (§5.5), Riproduci / Casuale, brani, "Scarica N brani mancanti" quando serve. Casuale usa lo shuffle intelligente di §4.2. |
+| **Cerca** | Campo nativo, risultati con miniatura 44 e "artista · album". |
+| **Download** | Riga dell'import Demus in corso, poi In corso / Non riuscito / Annullati / Scaricati; in fondo gli avvisi e Controlla i trasferimenti. |
+| **Impostazioni** | Server (indirizzo, stato, streaming, sincronizzazione, Salva, Verifica connessione), Aspetto, Info. |
+| **Player** | Vedi §5.5. |
 
-Nelle modalità Nero e Bianco non esiste alcuna sfumatura: nessuna aura, nessuno scrim,
-nessun gradiente di fondo. Sono temi piatti, con il vetro come unico elemento traslucido.
-
-Le copertine degli album restano a colori in tutte e quattro le modalità.
-
-### 5.3 Preset
-
-Ogni preset è una quadrupla, perché l'aura ha quattro sorgenti.
-
-| Nome | c1 | c2 | c3 | c4 |
-|---|---|---|---|---|
-| Prisma (default) | `#1e26b6` | `#e73b86` | `#fba402` | `#00d4c8` |
-| Abisso | `#06283d` | `#1363df` | `#47b5ff` | `#0a9396` |
-| Brace | `#7c2d12` | `#dc2626` | `#f59e0b` | `#fde047` |
-| Serra | `#14532d` | `#4d7c0f` | `#84cc16` | `#0f766e` |
-| Cenere | `#312e40` | `#4b5563` | `#6b7280` | `#94a3b8` |
-| Aurora | `#134e4a` | `#7c3aed` | `#f472b6` | `#22d3ee` |
-| Nebulosa | `#2e1065` | `#6d28d9` | `#a78bfa` | `#ec4899` |
-| Agrume | `#b45309` | `#f97316` | `#facc15` | `#65a30d` |
-| Laguna | `#0c4a6e` | `#0891b2` | `#22d3ee` | `#5eead4` |
-| Vinile | `#451a03` | `#92400e` | `#d97706` | `#fbbf24` |
-| Neon | `#c026d3` | `#22d3ee` | `#a3e635` | `#f43f5e` |
-| Crepuscolo | `#1e1b4b` | `#4338ca` | `#f472b6` | `#fb923c` |
-
-Il preset **Prisma** è la palette dell'icona dell'app. Icona e schermata in riproduzione
-devono leggersi come la stessa cosa: è il motivo per cui è il default.
-
-### 5.4 Motore dei temi
-
-Il `ThemeEngine` è un `@Observable` che espone una singola `AuraPalette` più un
-`SurfaceStyle`. Chi produce la palette — il brano corrente, un preset, o niente nelle
-modalità monocromatiche — è invisibile al resto dell'app. Cambiare modalità significa
-cambiare la sorgente, non toccare le view.
-
-La modalità scelta si persiste. All'avvio l'app riapre con l'ultima usata.
-
-### 5.5 Il vetro nelle due polarità
-
-Questa è la parte che non si può improvvisare in fase di implementazione.
-
-Su fondo scuro il vetro è bianco translucido con bordo chiaro: si stacca perché è più
-luminoso di ciò che ha sotto. **Su fondo chiaro la stessa ricetta sparisce** — bianco su
-bianco, bordo invisibile, la tab bar diventa un rettangolo che non si vede.
-
-In modalità Bianco quindi si invertono tre cose:
-
-- il **bordo** passa da chiaro a scuro, `rgba(13,13,16,.11)`
-- il **riflesso interno** diventa bianco quasi pieno, `rgba(255,255,255,.95)`
-- le **etichette** passano a `#0d0d10` e le loro gerarchie secondarie a opacità 60% e 40%
-
-L'ombra esterna si ammorbidisce e si scurisce: `0 8px 26px rgba(13,13,16,.13)`.
-
-In SwiftUI questo corrisponde a usare `.glassEffect(.regular)` con `colorScheme`
-coerente, non a ridipingere i materiali a mano.
-
-### 5.6 Contrasto in modalità adattiva
-
-È il rischio principale di Prisma. Testo bianco su un'aura ambra chiara è illeggibile, e
-con la modalità adattiva la palette non è nota a priori.
-
-Due livelli:
-
-1. **Scrim adattivo** — sopra l'aura c'è sempre un velo scuro la cui opacità è calcolata
-   dalla luminanza relativa della palette. Palette chiara → velo più denso. L'opacità si
-   muove tra 0.42 e 0.78.
-2. **Clamp sulla luminosità** — i colori estratti dal server vengono limitati prima
-   dell'uso, così nessuna copertina può produrre un'aura bianca.
-
-Va verificato su almeno una dozzina di copertine reali, incluse bianche, nere e
-fluorescenti. È il punto in cui Prisma fallisce se fatto male.
-
-Nelle modalità Preset, Nero e Bianco lo scrim non esiste: i fondi sono noti e il
-contrasto è fissato a priori.
-
-### 5.7 Accessibilità
-
-- `accessibilityReduceTransparency` attivo → tutte le superfici passano a
-  `.glassEffect(.identity)` e diventano opache.
-- `accessibilityReduceMotion` attivo → la transizione dell'aura tra un brano e l'altro è
-  un dissolve istantaneo invece di un morph animato.
-
-Sono due righe di codice e separano un'app curata da una che sembra curata.
-
-### 5.8 Struttura delle schermate
-
-Quattro tab più il player a schermo intero, e la pagina playlist spinta dentro Libreria.
-
-| Schermata | Vetro | Note |
-|---|---|---|
-| **Libreria** | chip, mini-player, tab bar | Titolo grande, chip Album / Playlist / Preferiti, album con copertina 62pt e righe brano sotto. Stato di download come icona a destra di ogni riga: spunta nel colore d'accento se scaricato, freccia attenuata se no, anello di avanzamento durante il download, equalizzatore animato sul brano in riproduzione. |
-| **Playlist** | pulsante Casuale, mini-player, tab bar | Mosaico 2×2 dalle prime quattro copertine di album distinte, nome, "N brani · N min", poi **Riproduci** pieno e **Casuale** in vetro affiancati, poi i brani e infine "Scarica N brani mancanti" quando serve. Casuale avvia la riproduzione già in ordine casuale, con lo shuffle intelligente descritto in §4.2. |
-| **Cerca** | campo di ricerca, mini-player, tab bar | Risultati con miniatura 46pt e stato di download come icona. |
-| **Download** | mini-player, tab bar | Sezioni In corso / Non riuscito / Annullati / Scaricati, con anello di avanzamento sulla copertina. Un brano cercato e acquisito compare in In corso dal tocco in Cerca fino al download sul telefono, con la fase scritta (sul server, sincronizzazione, sul telefono). Ogni errore è una frase completa in linguaggio semplice che dice cosa non è riuscito e cosa controllare ("Impossibile raggiungere il server: controlla l'indirizzo in Impostazioni…"), con Riprova accanto. In fondo, gli avvisi del gestore dei download e "Controlla i trasferimenti". |
-| **Impostazioni** | campo server, card, segmenti, preset | Server, stato, Aspetto, info. |
-| **Player** | solo il pulsante play | Riga di contesto in alto ("In riproduzione da" e la sorgente) con chiusura a sinistra e menu a destra; copertina grande con ombra profonda; titolo e artista con il cuore a destra; barra di avanzamento; trasporto; in basso coda e AirPlay. Quasi senza vetro di proposito: lì il contenuto è la musica, e frapporre pannelli la allontana. |
-
-Il mini-player è presente su tutte e quattro le tab, e su ogni schermata spinta dentro
-una tab, e scompare nel player a schermo intero.
-
-**Le righe di contenuto sono trasparenti.** Una riga non ha sfondo proprio: la
-separazione è solo un filo sottile, e l'aura si vede di continuo dietro l'intera lista,
-non soltanto negli spazi tra le sezioni. Vale per Libreria, Cerca, Download, playlist e
-preferiti. Nell'interfaccia principale non compaiono dati diagnostici — dimensioni in
-byte, tempi in millisecondi, id, codici d'errore grezzi: le durate sostituiscono le
-dimensioni, e ogni messaggio d'errore porta con sé la causa probabile e cosa controllare.
-
-### 5.9 Note di implementazione
-
-- Il vetro non può campionare altro vetro. Elementi vicini o sovrapposti vanno racchiusi
-  in un `GlassEffectContainer`, che stabilisce una regione di campionamento condivisa. Non
-  è un'ottimizzazione: senza, il rendering è visibilmente sbagliato.
-- `.glassEffect()` va applicato **dopo** i modificatori di layout e aspetto, mai prima.
-- Per i pulsanti usare `.buttonStyle(.glass)`. La forma custom passata a
-  `.glassEffect(_:in:)` viene ignorata in alcuni casi noti e il pulsante torna a capsula.
-- `.interactive()` solo su elementi realmente toccabili.
-- Il mini-player va spostato sullo slot nativo `tabViewBottomAccessory` di iOS 26.
-  L'implementazione attuale è una barra costruita a mano, scelta deliberatamente durante
-  la fase funzionale per evitare lo stile vetro automatico. Con il design attivo lo slot
-  nativo è preferibile: si integra con la tab bar e il vetro lo gestisce il sistema.
-- L'inset del mini-player va applicato **dentro** ogni `NavigationStack`, non fuori: un
-  safe area inset applicato all'esterno non attraversa il contenitore UIKit e le liste
-  finiscono sotto la barra. Ogni schermata spinta dentro una tab deve applicare lo stesso
-  modificatore.
 
 ---
 
@@ -491,11 +503,11 @@ container usa e getta della stessa immagine, senza volume e senza rete, con
 `PRISMA_MUSIC_DIR` puntato altrove; mai `docker compose exec` nel container che serve la
 libreria.
 
-**App** — unit test sulla logica pura: parsing, calcolo della luminanza dello scrim, macchina a stati del download, shuffle. Le view non si testano automaticamente in questo contesto: senza simulatore in CI non ha senso.
+**App** — unit test sulla logica pura: parsing, colore e inchiostro del campo del player, migrazione delle impostazioni d'aspetto, macchina a stati del download, shuffle. Le view non si testano automaticamente in questo contesto: senza simulatore in CI non ha senso.
 
 Il meccanismo è un piccolo Swift Package in `ios/LogicTests`, fuori dal progetto Xcode: `project.pbxproj` non ha target di test e non ne avrà. Ogni file sotto `Sources/PrismaLogic` è un symlink al file dell'app, così il test compila esattamente il codice che viene distribuito; per questo un file testato così importa solo Foundation, mai SwiftData, AVFoundation o UIKit, e la logica da testare si scrive come funzione pura con l'ingresso in valori (il caso casuale come generatore iniettabile). Il job `Logic tests` del workflow iOS esegue `swift test` sul runner macOS, e la build dell'`.ipa` parte solo se passa. In locale, su un Mac: `cd ios/LogicTests && swift test`. Per aggiungere un file: un nuovo symlink in `Sources/PrismaLogic` e i suoi test in `Tests/PrismaLogicTests`.
 
-**Verifica manuale** — una checklist fissa da ripetere a ogni release, perché senza simulatore è l'unica rete di sicurezza reale: modalità aereo, blocco schermo durante il download, cambio brano da AirPods, tutte e tre le modalità tema, Reduce Transparency attivo, riavvio del telefono con download in corso.
+**Verifica manuale** — una checklist fissa da ripetere a ogni release, perché senza simulatore è l'unica rete di sicurezza reale: modalità aereo, blocco schermo durante il download, cambio brano da AirPods, Sistema, Chiaro e Scuro con e senza campo colore, Dynamic Type alla misura più grande, VoiceOver sulle righe, Reduce Transparency e Riduci movimento attivi, riavvio del telefono con download in corso.
 
 ---
 
@@ -517,6 +529,6 @@ Questo ordine mette i due rischi più grandi — backend e pipeline — all'iniz
 |---|---|---|
 | yt-dlp si rompe | alta probabilità, impatto medio | auto-update, `/health` diagnostico |
 | Iterazione UI lenta senza Mac | certezza | design congelato prima di scrivere SwiftUI; Mac remoto in fase 4 |
-| Contrasto illeggibile in modalità adattiva | media | scrim adattivo + clamp, verifica su copertine reali |
+| Testo illeggibile sul campo colore del player | bassa | inchiostro nero o bianco puro, almeno 4,58:1 per costruzione, testato |
 | Rifirma settimanale dimenticata | certezza nel tempo | SideStore automatico; comunque un attrito permanente del progetto |
 | iPhone non su iOS 26 | bloccante | da verificare **prima** di iniziare |
