@@ -225,7 +225,7 @@ finisce.
 
 **`DownloadManager`** — `URLSession` con configurazione `.background(withIdentifier:)`. Questo è il pezzo che rende i download affidabili: proseguono ad app chiusa e sopravvivono al kill del sistema. Richiede un `UIApplicationDelegateAdaptor` che implementi `handleEventsForBackgroundURLSession`, altrimenti al ritorno in foreground i completamenti vanno persi silenziosamente. Al termine: sposta il file dalla cartella temporanea ad Application Support, scrive il record SwiftData, marca la URL come esclusa dal backup iCloud (altrimenti la libreria satura lo spazio iCloud).
 
-**`PlayerEngine`** — `AVQueuePlayer`. Configura `AVAudioSession` in categoria `.playback` (senza questo, l'audio si ferma al blocco schermo e rispetta il silenzioso). Aggiorna `MPNowPlayingInfoCenter` a ogni cambio traccia e registra gli handler di `MPRemoteCommandCenter` per play/pausa/avanti/indietro/seek.
+**`PlayerEngine`** — `AVQueuePlayer`. Configura `AVAudioSession` in categoria `.playback` (senza questo, l'audio si ferma al blocco schermo e rispetta il silenzioso). Aggiorna `MPNowPlayingInfoCenter` a ogni cambio traccia e registra gli handler di `MPRemoteCommandCenter` per play/pausa/avanti/indietro/seek. Durante un salto il tempo mostrato resta sul punto scelto finché il player non ci arriva: il suo tempo, fino ad allora, è ancora quello vecchio.
 
 **Shuffle intelligente** (`Playback/SmartShuffle.swift`, una funzione pura) — Casuale e l'interruttore dello shuffle ordinano la coda così, senza mai escludere un brano:
 - *Freschezza.* Il telefono salva quando ogni brano ha suonato l'ultima volta (`UserDefaults`, solo in locale). L'ordine è un campionamento casuale pesato: un brano mai ascoltato, o non da 30 giorni, pesa 4; uno appena ascoltato pesa 1. I brani freschi tendono a uscire per primi.
@@ -233,7 +233,7 @@ finisce.
 - *Aperture.* Ogni lista (playlist, Preferiti) ricorda i brani che hanno aperto gli ultimi 3 shuffle: nessuno di loro apre il prossimo, salvo che la lista non abbia altro.
 - *Server non ancora contattato.* Se alla pressione di Casuale la raggiungibilità non è ancora nota, la coda parte con i brani sul telefono; quelli solo sul server entrano mescolati nella parte non ancora ascoltata quando il server risponde, e vengono lasciati fuori se non risponde. Senza brani sul telefono si tentano quelli in streaming, come prima.
 
-**`ThemeSettings`** — Sistema / Chiaro / Scuro e il campo colore del player: §5.4.
+**`ThemeSettings`** — Sistema / Chiaro / Scuro, il colore di accento e il campo colore del player: §5.4.
 
 **`LibraryStore`** — SwiftData, sincronizzazione incrementale via `/library/delta`.
 
@@ -287,7 +287,7 @@ colore, nessuna sfocatura dietro il testo, nessuna ombra sui contenuti, nessun r
 dentro un riquadro.
 
 L'identità viene dall'icona: quattro bande piatte e ondulate (blu, rosa, ambra, verde
-acqua) affiancate senza sfumature. Ne derivano l'accento ambra, il cuore rosa e la
+acqua) affiancate senza sfumature. Ne derivano l'ambra, che è l'accento predefinito, il cuore rosa e la
 firma: il bordo ondulato, usato solo nell'orlo del campo colore del player e nelle
 copertine segnaposto.
 
@@ -307,14 +307,41 @@ Ogni colore ha un valore scuro e uno chiaro e segue da solo lo stile dell'interf
 | Testo | `#F3F4F6` | `#131417` | titoli, nomi |
 | Testo secondario | `#A3A7AF` | `#5C6068` | artista, durata, spiegazioni |
 | Solo simboli | `#7B8089` | `#767B84` | simboli e testo disattivato, mai testo da leggere |
-| Ambra | `#FBA402` | `#AD4800` | brano in riproduzione, scheda attiva, azioni di testo |
-| Ambra piena | `#FBA402` | `#FBA402` | Riproduci, play; testo sopra `#1B1200` |
+| Accento | `#FBA402` | `#AD4800` | brano in riproduzione, scheda attiva, azioni di testo |
+| Accento pieno | `#FBA402` | `#FBA402` | Riproduci, play, interruttori; testo sopra `#1B1200` |
 | Cuore | `#E73B86` | `#D92B77` | solo il cuore |
 | Errore | `#FF7161` | `#C4281C` | solo gli errori |
 
 Contrasto misurato su fondo, superficie e rialzo: testo e testo secondario almeno
-4,5:1, ambra, cuore ed errore almeno 3,75:1 come simboli e 4,5:1 come testo dove fanno
-da testo; l'ambra piena con il suo testo 9,19:1. Fili sottili: il testo al 10%.
+4,5:1, l'accento almeno 4,5:1, cuore ed errore almeno 3,75:1 come simboli e 4,5:1 come
+testo dove fanno da testo; l'ambra piena con il suo testo 9,19:1. Fili sottili: il testo
+al 10%.
+
+**Accento.** I valori in tabella sono dell'ambra, il predefinito. In Impostazioni se ne
+può scegliere un altro, e cambia ovunque: le view usano solo `PrismaColor.accent`,
+`accentFill` e `onAccentFill`. Cuore, errori e campo della copertina non cambiano mai.
+
+| Nome | Scuro | Chiaro | Pieno in chiaro |
+|---|---|---|---|
+| Ambra | `#FBA402` | `#AD4800` | `#FBA402` |
+| Abisso | `#47B5FF` | `#1361DB` | `#1363DF` |
+| Brace | `#FDE047` | `#7B6701` | `#FDE047` |
+| Serra | `#269F56` | `#14532D` | `#14532D` |
+| Cenere | `#94A3B8` | `#576983` | `#94A3B8` |
+| Aurora | `#149C91` | `#0F746C` | `#0F766E` |
+| Nebulosa | `#A78BFA` | `#6D28D9` | `#A78BFA` |
+| Agrume | `#65A30D` | `#487409` | `#65A30D` |
+| Laguna | `#22D3EE` | `#0A7383` | `#22D3EE` |
+| Vinile | `#C37C1C` | `#784C11` | `#784C11` |
+| Neon | `#BB68E5` | `#9A25D4` | `#9A25D4` |
+| Crepuscolo | `#818CF8` | `#4338CA` | `#4338CA` |
+
+In scuro il pieno è lo stesso colore del testo. Sopra il pieno, nero o bianco puro, quello
+con più contrasto; l'ambra tiene il suo `#1B1200`. Regole, verificate da `ios/LogicTests`
+su ogni colore: almeno 4,5:1 su fondo, superficie e rialzo e per il testo sopra il pieno;
+distanza CIEDE2000 di almeno 20 dal rosso degli errori e dal rosa del cuore, che tra loro
+distano 22. L'ambra è esente dalla seconda: in chiaro il suo testo dista 12 dal rosso, ed
+è rimasto com'era.
 
 ### 5.3 Tipografia, spazi, raggi, movimento
 
@@ -337,8 +364,9 @@ da testo; l'ambra piena con il suo testo 9,19:1. Fili sottili: il testo al 10%.
 
 ### 5.4 Aspetto
 
-In Impostazioni → Aspetto: **Sistema / Chiaro / Scuro** e l'interruttore **Colori
-della copertina nel player**.
+In Impostazioni → Aspetto: **Sistema / Chiaro / Scuro**, il **Colore di accento** (§5.2,
+campioni circolari, effetto immediato, salvato in `appearance.accent`; un valore non
+riconosciuto torna all'ambra) e l'interruttore **Colori della copertina nel player**.
 
 Lo stile si applica alla finestra (`overrideUserInterfaceStyle`), non con
 `.preferredColorScheme`: player, fogli e avvisi lo ereditano, e Sistema torna davvero a
@@ -373,7 +401,7 @@ Adattivo o Preset → Scuro con campo; niente salvato → Sistema con campo. Nes
   | Stato | Simbolo | Parole dopo l'artista |
   |---|---|---|
   | Sul telefono | nessuno | nessuna |
-  | In riproduzione | quattro barre ambra, ferme con Riduci movimento | quelle dello stato |
+  | In riproduzione | quattro barre nel colore di accento, ferme con Riduci movimento | quelle dello stato |
   | Solo sul server | `arrow.down.circle` | "solo sul server" |
   | Da scaricare | `arrow.down.circle.dotted`, riga attenuata | "da scaricare" |
   | Download in corso | anello | "download 62%" |
@@ -385,7 +413,7 @@ Adattivo o Preset → Scuro con campo; niente salvato → Sistema con campo. Nes
   è scritta per intero ("download sul server 34%", "download sul telefono 62%").
 - **Intestazione playlist**: mosaico 128 a sinistra, nome e "N brani · durata" a destra;
   in verticale con i caratteri di accessibilità. Sotto, Riproduci e Casuale.
-- **Riproduci / Casuale**: capsule piene alte almeno 48, ambra e rialzo, non in vetro;
+- **Riproduci / Casuale**: capsule piene alte almeno 48, accento e rialzo, non in vetro;
   disattivate con colori propri, non con l'opacità. In verticale con i caratteri di
   accessibilità.
 - **Mini-player**: nello slot nativo `tabViewBottomAccessory` sopra la tab bar, il vetro
@@ -395,8 +423,12 @@ Adattivo o Preset → Scuro con campo; niente salvato → Sistema con campo. Nes
   riproduzione.
 - **Player**: campo colore (§5.4), chiusura e menu in vetro, copertina con raggio 8 e
   senza ombra, titolo e artista con il cuore, barra di avanzamento, trasporto con play
-  `.glassProminent` ambra, casuale e ripeti in ambra quando attivi, coda e AirPlay in
-  basso.
+  `.glassProminent` nell'accento, casuale e ripeti nell'accento quando attivi, coda e
+  AirPlay in basso.
+- **Barra di avanzamento**: 6 pt, 12 mentre la si tocca, area di tocco 44. Trascinando
+  cambiano i tempi, l'audio salta solo al rilascio. Il gesto vince sullo scorrimento della
+  pagina; se iOS lo annulla, o se intanto cambia il brano, non salta. VoiceOver la regola a
+  passi di 10 s.
 - **Cerca**: campo di ricerca nativo, la ricerca parte con Invio. A destra una sola
   azione, lo stesso slot di stato delle altre schermate; Preferito sta nel menu a
   pressione lunga e nello scorrimento, come su ogni riga. Nella ricerca aperta dal + di
@@ -503,11 +535,11 @@ container usa e getta della stessa immagine, senza volume e senza rete, con
 `PRISMA_MUSIC_DIR` puntato altrove; mai `docker compose exec` nel container che serve la
 libreria.
 
-**App** — unit test sulla logica pura: parsing, colore e inchiostro del campo del player, migrazione delle impostazioni d'aspetto, macchina a stati del download, shuffle. Le view non si testano automaticamente in questo contesto: senza simulatore in CI non ha senso.
+**App** — unit test sulla logica pura: parsing, colore e inchiostro del campo del player, contrasto e distanza dei colori di accento, migrazione delle impostazioni d'aspetto, macchina a stati del download, shuffle. Le view non si testano automaticamente in questo contesto: senza simulatore in CI non ha senso.
 
 Il meccanismo è un piccolo Swift Package in `ios/LogicTests`, fuori dal progetto Xcode: `project.pbxproj` non ha target di test e non ne avrà. Ogni file sotto `Sources/PrismaLogic` è un symlink al file dell'app, così il test compila esattamente il codice che viene distribuito; per questo un file testato così importa solo Foundation, mai SwiftData, AVFoundation o UIKit, e la logica da testare si scrive come funzione pura con l'ingresso in valori (il caso casuale come generatore iniettabile). Il job `Logic tests` del workflow iOS esegue `swift test` sul runner macOS, e la build dell'`.ipa` parte solo se passa. In locale, su un Mac: `cd ios/LogicTests && swift test`. Per aggiungere un file: un nuovo symlink in `Sources/PrismaLogic` e i suoi test in `Tests/PrismaLogicTests`.
 
-**Verifica manuale** — una checklist fissa da ripetere a ogni release, perché senza simulatore è l'unica rete di sicurezza reale: modalità aereo, blocco schermo durante il download, cambio brano da AirPods, Sistema, Chiaro e Scuro con e senza campo colore, Dynamic Type alla misura più grande, VoiceOver sulle righe, Reduce Transparency e Riduci movimento attivi, riavvio del telefono con download in corso.
+**Verifica manuale** — una checklist fissa da ripetere a ogni release, perché senza simulatore è l'unica rete di sicurezza reale: modalità aereo, blocco schermo durante il download, cambio brano da AirPods, Sistema, Chiaro e Scuro con e senza campo colore, cambio del colore di accento, trascinamento della barra su un brano locale e in streaming, Dynamic Type alla misura più grande, VoiceOver sulle righe, Reduce Transparency e Riduci movimento attivi, riavvio del telefono con download in corso.
 
 ---
 

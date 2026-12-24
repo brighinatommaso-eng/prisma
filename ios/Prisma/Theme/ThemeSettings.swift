@@ -6,13 +6,23 @@ import UIKit
 /// The Aspetto choices, saved as they change.
 @Observable
 final class ThemeSettings {
+    /// One for the app, so that `PrismaColor.accent` reads the same choice the settings
+    /// screen writes.
+    static let shared = ThemeSettings()
+
+    private static let accentKey = "appearance.accent"
     private static let appearanceKey = "appearance.mode"
     private static let coverFieldKey = "appearance.coverField"
 
     private var choice: ThemeChoice
 
-    init() {
+    var accent: AccentChoice {
+        didSet { save() }
+    }
+
+    private init() {
         let defaults = UserDefaults.standard
+        accent = AccentChoice(saved: defaults.string(forKey: Self.accentKey))
         // The old keys are read and left in place: a build from before the redesign,
         // put back on the phone, finds its theme as it was.
         choice = ThemeChoice(
@@ -44,6 +54,7 @@ final class ThemeSettings {
     private func save() {
         UserDefaults.standard.set(choice.appearance.rawValue, forKey: Self.appearanceKey)
         UserDefaults.standard.set(choice.usesCoverField, forKey: Self.coverFieldKey)
+        UserDefaults.standard.set(accent.rawValue, forKey: Self.accentKey)
     }
 }
 

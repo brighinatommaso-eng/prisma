@@ -187,6 +187,8 @@ struct FullPlayerView: View {
 
     @State private var showingQueue = false
     @State private var addingToPlaylist = false
+    /// The finger is on the seek bar, so the player must not scroll.
+    @State private var isScrubbing = false
 
     @ScaledMetric(relativeTo: .largeTitle) private var playSide: CGFloat = 72
     @ScaledMetric(relativeTo: .title) private var skipSide: CGFloat = 56
@@ -222,6 +224,7 @@ struct FullPlayerView: View {
                 .frame(minHeight: proxy.size.height, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollDisabled(isScrubbing)
         }
         .themedScreenBackground()
         // VoiceOver's two-finger Z closes the player, as it closes any sheet.
@@ -372,7 +375,12 @@ struct FullPlayerView: View {
                 .padding(.top, Spacing.s)
             }
 
-            SeekBar(elapsed: playback.elapsed, duration: playback.duration) { seconds in
+            SeekBar(
+                elapsed: playback.elapsed,
+                duration: playback.duration,
+                entry: QueueEntry(index: playback.currentIndex, id: playback.currentTrackID),
+                isScrubbing: $isScrubbing
+            ) { seconds in
                 playback.seek(to: seconds)
             }
             .padding(.top, Spacing.m)
@@ -454,7 +462,7 @@ struct FullPlayerView: View {
         .accessibilityLabel(label)
     }
 
-    /// Shuffle and repeat: amber with a dot under the glyph while on, so the state is
+    /// Shuffle and repeat: accent with a dot under the glyph while on, so the state is
     /// not told by colour alone.
     private func toggle(_ systemName: String, active: Bool, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -561,7 +569,7 @@ private struct PresentationStyle: UIViewRepresentable {
 }
 
 /// Glass for the play button; with Reduce Transparency the opaque prominent style, in
-/// the same amber, so the button never depends on what is behind it.
+/// the same accent, so the button never depends on what is behind it.
 private struct PlayButtonStyle: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -574,17 +582,33 @@ private struct PlayButtonStyle: ViewModifier {
     }
 }
 
-/// Prototype `.seek`: a 6 pt track over a 44 pt touch area, and the elapsed and
-/// remaining times. Adjustable with VoiceOver in 10 s steps.
+/// Which entry of the queue is playing: a drag begun on one never seeks another.
+private struct QueueEntry: Equatable {
+    let index: Int?
+    let id: String?
+}
+
+/// Prototype `.seek`: a 6 pt track, 12 pt while touched, over a 44 pt touch area, and
+/// the elapsed and remaining times. Adjustable with VoiceOver in 10 s steps.
 private struct SeekBar: View {
     let elapsed: TimeInterval
     let duration: TimeInterval
+    let entry: QueueEntry
+    @Binding var isScrubbing: Bool
     let onSeek: (TimeInterval) -> Void
 
-    @State private var dragFraction: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // Not @State: when the scroll view takes the touch there is no onEnded, and only
+    // this goes back to nil by itself.
+    @GestureState private var dragFraction: Double? = nil
+    /// The entry under the finger when the drag began. The point tells a new drag from
+    /// a cancelled one, which leaves its own behind.
+    @State private var start: (point: CGPoint, entry: QueueEntry)?
 
     var body: some View {
-        let shown = dragFraction.map { $0 * duration } ?? elapsed
+        // nil once the track has changed under the finger: the new one is shown as it is.
+        let scrub = start?.entry == entry ? dragFraction : nil
+        let shown = scrub.map { $0 * duration } ?? elapsed
         let fraction = duration > 0 ? min(1, max(0, shown / duration)) : 0
         VStack(spacing: 0) {
             GeometryReader { proxy in
@@ -596,21 +620,28 @@ private struct SeekBar: View {
                         .fill(PrismaColor.text)
                         .frame(width: width * fraction)
                 }
-                .frame(width: width, height: 6)
+                .frame(width: width, height: scrub == nil ? 6 : 12)
+                .animation(reduceMotion ? nil : Motion.quick, value: scrub == nil)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .gesture(
+                // High priority and from the first point, or the player scrolls instead.
+                .highPriorityGesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            dragFraction = min(1, max(0, value.location.x / width))
+                        .updating($dragFraction) { value, state, _ in
+                            state = min(1, max(0, value.location.x / width))
                         }
-                        .onEnded { value in
-                            let released = min(1, max(0, value.location.x / width))
-                            dragFraction = nil
-                            if duration > 0 {
-                                onSeek(released * duration)
+                        .onChanged { value in
+                            if start?.point != value.startLocation {
+                                start = (value.startLocation, entry)
                             }
                         }
+                        .onEnded { value in
+                            if start?.entry == entry {
+                                onSeek(min(1, max(0, value.location.x / width)) * duration)
+                            }
+                            start = nil
+                        },
+                    including: duration > 0 ? .all : .subviews
                 )
             }
             .frame(height: RowMetrics.touchTarget)
@@ -623,6 +654,11 @@ private struct SeekBar: View {
             .font(PrismaFont.time)
             .foregroundStyle(PrismaColor.secondary)
         }
+        // Follows the gesture state, so a cancelled drag clears it too.
+        .onChange(of: dragFraction != nil) { _, touching in
+            isScrubbing = touching
+        }
+        .onDisappear { isScrubbing = false }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Posizione nel brano")
         .accessibilityValue("\(Formatting.clock(shown)) di \(Formatting.clock(duration))")

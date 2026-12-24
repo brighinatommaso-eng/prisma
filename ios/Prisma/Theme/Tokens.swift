@@ -24,26 +24,37 @@ nonisolated enum PrismaColor {
     /// The empty part of a progress bar or ring.
     static let track = text.opacity(0.18)
 
-    /// Amber as text and symbols. The light value is the one that stays readable.
-    static let accent = color(dark: 0xFBA402, light: 0xAD4800)
-    /// Amber as a fill, the same in both modes, always under `onAccentFill`.
-    static let accentFill = color(dark: 0xFBA402, light: 0xFBA402)
-    static let onAccentFill = color(dark: 0x1B1200, light: 0x1B1200)
+    /// The accent chosen in Impostazioni, as text and symbols. Computed, not stored: a
+    /// view that reads it in its body is drawn again when the choice changes.
+    @MainActor static var accent: Color { dynamic(ThemeSettings.shared.accent.tint) }
+    /// The accent as a fill, always under `onAccentFill`.
+    @MainActor static var accentFill: Color { fill(of: ThemeSettings.shared.accent) }
+    @MainActor static var onAccentFill: Color { ink(of: ThemeSettings.shared.accent) }
+
+    /// Any accent's fill and what is drawn on it, for the swatches in Impostazioni.
+    static func fill(of choice: AccentChoice) -> Color { dynamic(choice.fill) }
+    static func ink(of choice: AccentChoice) -> Color { dynamic(choice.ink) }
     /// The heart, and nothing else.
     static let heart = color(dark: 0xE73B86, light: 0xD92B77)
     /// Errors, and nothing else.
     static let error = color(dark: 0xFF7161, light: 0xC4281C)
+
+    private static func dynamic(_ value: (_ dark: Bool) -> RGBColor) -> Color {
+        Color(uiColor: uiColor(dark: UIColor(value(true).color), light: UIColor(value(false).color)))
+    }
 
     private static func color(dark: UInt32, light: UInt32) -> Color {
         Color(uiColor: uiColor(dark: dark, light: light))
     }
 
     private static func uiColor(dark: UInt32, light: UInt32) -> UIColor {
-        let darkColor = fixed(dark)
-        let lightColor = fixed(light)
+        uiColor(dark: fixed(dark), light: fixed(light))
+    }
+
+    private static func uiColor(dark: UIColor, light: UIColor) -> UIColor {
         // @Sendable and nonisolated: SwiftUI may resolve a colour off the main thread.
-        return UIColor(dynamicProvider: { @Sendable traits in
-            traits.userInterfaceStyle == .light ? lightColor : darkColor
+        UIColor(dynamicProvider: { @Sendable traits in
+            traits.userInterfaceStyle == .light ? light : dark
         })
     }
 

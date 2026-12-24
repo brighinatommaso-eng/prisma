@@ -59,7 +59,7 @@ final class AppModel {
                 downloads: downloads, reachability: reachability
             )
             sync.playback = playback
-            let theme = ThemeSettings()
+            let theme = ThemeSettings.shared
             let playlists = PlaylistStore(context: container.mainContext, downloads: downloads, playback: playback)
             playlists.onCollectionChange = { [collection] in collection.localChanged() }
             // Created here but idle: it only runs once RootView reports the app is
