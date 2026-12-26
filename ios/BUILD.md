@@ -69,6 +69,9 @@ These come from Apple and apply per Apple ID, whichever tool does the signing.
    Use the browser for this. `gh run download` treats the `.ipa` as a zip and unpacks
    it into a `Payload/` folder, which Sideloadly cannot use.
 
+If a run fails with *The job was not acquired by Runner of type hosted*, GitHub had no Mac
+free: nothing is wrong with the code. Re-run the failed job later.
+
 Artifacts are kept for 30 days. To get an older build, re-run its workflow or push a
 new commit.
 
@@ -279,7 +282,8 @@ So the options are:
   exception, and every system frame, which is frequently enough to identify the code
   path. Say which build number it came from.
 
-The only macOS available to this project is the GitHub Actions runner, which is why the
+The only macOS available to this project is the GitHub Actions runner (`macos-26-intel`:
+an Intel Mac that builds an arm64-only app), which is why the
 dSYM is checked there: the workflow proves on every build that a readable dSYM exists
 and matches the binary, then publishes it, so a crash is never lost to a missing,
 mismatched or unreachable symbol file.
