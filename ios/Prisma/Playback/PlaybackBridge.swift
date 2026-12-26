@@ -51,6 +51,16 @@ nonisolated enum PlaybackBridge {
         }
     }
 
+    /// An exact seek. `handler` runs on the main actor when it ends, also when something
+    /// else interrupted it.
+    static func seek(_ player: AVQueuePlayer, to seconds: TimeInterval, _ handler: @escaping @MainActor @Sendable () -> Void) {
+        player.seek(
+            to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero
+        ) { _ in
+            onMain(handler)
+        }
+    }
+
     /// A lock screen, Control Centre, headphone or car command. `handler` gets the
     /// requested position for a seek command and nil for the others.
     ///

@@ -82,6 +82,96 @@ final class ThemeLogicTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(worst, 4.5)
     }
 
+    // MARK: - Accents
+
+    func testAmberIsTheOneTheAppHasAlwaysHad() throws {
+        for dark in [true, false] {
+            XCTAssertEqual(AccentChoice.ambra.tint(dark: dark), try rgb(dark ? "#FBA402" : "#AD4800"))
+            XCTAssertEqual(AccentChoice.ambra.fill(dark: dark), try rgb("#FBA402"))
+            XCTAssertEqual(AccentChoice.ambra.ink(dark: dark), try rgb("#1B1200"))
+        }
+    }
+
+    /// As text on the background, the surface and the raised colour of Tokens.swift, and
+    /// under its own label.
+    func testEveryAccentReachesAAInBothModes() throws {
+        for accent in AccentChoice.allCases {
+            for dark in [true, false] {
+                let grounds = dark ? ["#0B0C0E", "#17181B", "#232529"] : ["#FFFFFF", "#F2F3F5", "#E6E8EB"]
+                for ground in grounds {
+                    XCTAssertGreaterThanOrEqual(accent.tint(dark: dark).contrast(with: try rgb(ground)), 4.5, "\(accent) \(ground)")
+                }
+                let ink = accent.ink(dark: dark)
+                XCTAssertGreaterThanOrEqual(ink.contrast(with: accent.fill(dark: dark)), 4.5, "\(accent)")
+                if accent != .ambra {
+                    XCTAssertTrue(ink == .black || ink == .white, "\(accent)")
+                }
+            }
+        }
+    }
+
+    /// The error red and the heart are 22 apart; no added accent comes closer than 20 to
+    /// either. Amber is exempt: its light text is 12 from the error red, and stays as it was.
+    func testNoAccentLooksLikeAnErrorOrTheHeart() throws {
+        // The scale: the two reserved colours themselves.
+        XCTAssertEqual(try difference(rgb("#FF7161"), rgb("#E73B86")), 22.28, accuracy: 0.1)
+        for accent in AccentChoice.allCases where accent != .ambra {
+            for dark in [true, false] {
+                for reserved in dark ? ["#FF7161", "#E73B86"] : ["#C4281C", "#D92B77"] {
+                    for color in [accent.tint(dark: dark), accent.fill(dark: dark)] {
+                        XCTAssertGreaterThanOrEqual(difference(color, try rgb(reserved)), 20, "\(accent) \(reserved)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testSavedAccent() {
+        for accent in AccentChoice.allCases {
+            XCTAssertEqual(AccentChoice(saved: accent.rawValue), accent)
+        }
+        XCTAssertEqual(AccentChoice(saved: nil), .ambra)
+        XCTAssertEqual(AccentChoice(saved: "fucsia"), .ambra)
+    }
+
+    /// CIEDE2000, how different two colours look.
+    private func difference(_ first: RGBColor, _ second: RGBColor) -> Double {
+        func lab(_ color: RGBColor) -> (l: Double, a: Double, b: Double) {
+            func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            func f(_ t: Double) -> Double { t > 0.008856 ? cbrt(t) : 7.787 * t + 16.0 / 116 }
+            let r = linear(color.red), g = linear(color.green), b = linear(color.blue)
+            let x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047)
+            let y = f(0.2126 * r + 0.7152 * g + 0.0722 * b)
+            let z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
+            return (116 * y - 16, 500 * (x - y), 200 * (y - z))
+        }
+        func cosine(_ degrees: Double) -> Double { cos(degrees * .pi / 180) }
+        func hue(_ b: Double, _ a: Double) -> Double {
+            let degrees = atan2(b, a) * 180 / .pi
+            return degrees < 0 ? degrees + 360 : degrees
+        }
+        /// How much a chroma counts towards the formula's corrections for greys and blues.
+        func weight(_ chroma: Double) -> Double { sqrt(pow(chroma, 7) / (pow(chroma, 7) + pow(25, 7))) }
+
+        let p = lab(first), q = lab(second)
+        let stretch = 1.5 - 0.5 * weight((hypot(p.a, p.b) + hypot(q.a, q.b)) / 2)
+        let c1 = hypot(p.a * stretch, p.b), c2 = hypot(q.a * stretch, q.b)
+        let h1 = hue(p.b, p.a * stretch), h2 = hue(q.b, q.a * stretch)
+        var turn = h2 - h1
+        if turn > 180 { turn -= 360 } else if turn < -180 { turn += 360 }
+        let l = (p.l + q.l) / 2, c = (c1 + c2) / 2
+        var h = h1 + turn / 2
+        if h < 0 { h += 360 } else if h >= 360 { h -= 360 }
+        let t1 = 1 - 0.17 * cosine(h - 30) + 0.24 * cosine(2 * h)
+        let t = t1 + 0.32 * cosine(3 * h + 6) - 0.20 * cosine(4 * h - 63)
+        let dl = (q.l - p.l) / (1 + 0.015 * pow(l - 50, 2) / sqrt(20 + pow(l - 50, 2)))
+        let dc = (c2 - c1) / (1 + 0.045 * c)
+        let dh = 2 * sqrt(c1 * c2) * sin(turn / 2 * .pi / 180) / (1 + 0.015 * c * t)
+        let spread = 60 * exp(-pow((h - 275) / 25, 2))
+        let rotation = -2 * weight(c) * sin(spread * .pi / 180)
+        return sqrt(dl * dl + dc * dc + dh * dh + rotation * dc * dh)
+    }
+
     // MARK: - Saved settings
 
     private func choice(

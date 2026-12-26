@@ -151,7 +151,7 @@ struct ButtonPair<Content: View>: View {
     }
 }
 
-/// A filled capsule, at least 48 pt tall and growing with the text: amber for the one
+/// A filled capsule, at least 48 pt tall and growing with the text: accent for the one
 /// action that matters most on a screen, the raised colour for the others. Filled
 /// rather than glass, because it belongs to the content. Disabled, it turns flat and
 /// faint.
@@ -231,7 +231,7 @@ struct EmptyState: View {
     }
 }
 
-/// An action written as amber text, 44 pt tall: Chiudi, Riprova, Controlla ora.
+/// An action written as accent text, 44 pt tall: Chiudi, Riprova, Controlla ora.
 struct TextAction: View {
     let title: String
     let action: () -> Void
@@ -287,7 +287,7 @@ struct RowSubtitle: View {
     }
 }
 
-/// Four amber bars for the playing track. Still when paused or with Reduce Motion.
+/// Four accent bars for the playing track. Still when paused or with Reduce Motion.
 struct EqualizerBars: View {
     let isAnimating: Bool
 

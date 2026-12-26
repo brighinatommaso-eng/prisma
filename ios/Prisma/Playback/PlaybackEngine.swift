@@ -134,6 +134,10 @@ final class PlaybackEngine {
     @ObservationIgnored private var resumeAfterInterruption = false
     /// A position to apply once the current item is ready to play.
     @ObservationIgnored private var pendingSeek: TimeInterval?
+    /// Where the player is being moved to, until it gets there. Meanwhile its own time
+    /// is still the old one, and showing it would throw the seek bar back.
+    @ObservationIgnored private var seekInFlight: (id: Int, target: TimeInterval)?
+    @ObservationIgnored private var lastSeekID = 0
     /// True while the engine itself replaces the player's items.
     @ObservationIgnored private var replacingItems = false
     @ObservationIgnored private var lastPersisted = Date.distantPast
@@ -692,7 +696,7 @@ final class PlaybackEngine {
         guard let item = player.currentItem else { return }
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         if item.status == .readyToPlay {
-            player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            movePlayer(to: target)
         } else {
             pendingSeek = target
         }
@@ -704,6 +708,18 @@ final class PlaybackEngine {
         }
         updateNowPlayingProgress(position: target)
         persist()
+    }
+
+    private func movePlayer(to target: TimeInterval) {
+        lastSeekID += 1
+        let id = lastSeekID
+        seekInFlight = (id, target)
+        PlaybackBridge.seek(player, to: target) { [self] in
+            // A newer seek interrupts this one, and is the one to wait for.
+            if seekInFlight?.id == id {
+                seekInFlight = nil
+            }
+        }
     }
 
     func setShuffle(_ enabled: Bool) {
@@ -862,6 +878,7 @@ final class PlaybackEngine {
         itemQueueIndices.removeAll()
         replacingItems = false
         pendingSeek = nil
+        seekInFlight = nil
         isBuffering = false
 
         var candidate: Int? = queue.indices.contains(index) ? index : nil
@@ -1135,6 +1152,7 @@ final class PlaybackEngine {
         let live = Set(player.items().map { ObjectIdentifier($0) })
         itemQueueIndices = itemQueueIndices.filter { live.contains($0.key) }
         if previousIndex != slot.index {
+            seekInFlight = nil
             elapsed = 0
             duration = Double(currentTrack?.durationS ?? 0)
         }
@@ -1160,7 +1178,7 @@ final class PlaybackEngine {
             }
             if let target = pendingSeek {
                 pendingSeek = nil
-                player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                movePlayer(to: target)
                 updateNowPlaying(position: target)
             } else {
                 updateNowPlaying()
@@ -1203,7 +1221,7 @@ final class PlaybackEngine {
     }
 
     private func tick(_ seconds: Double) {
-        guard seconds.isFinite, pendingSeek == nil, player.currentItem != nil else { return }
+        guard seconds.isFinite, pendingSeek == nil, seekInFlight == nil, player.currentItem != nil else { return }
         elapsed = seconds
         if isPlaying, Date().timeIntervalSince(lastPersisted) > 5 {
             persist()
@@ -1213,7 +1231,7 @@ final class PlaybackEngine {
     /// With repeat-one the player pauses at the end instead of advancing.
     private func itemDidPlayToEnd(_ notification: Notification) {
         guard repeatMode == .one, let item = notification.object as? AVPlayerItem, item === player.currentItem else { return }
-        player.seek(to: .zero)
+        movePlayer(to: 0)
         elapsed = 0
         if wantsToPlay {
             player.play()
@@ -1585,6 +1603,7 @@ final class PlaybackEngine {
 
     private var currentPosition: TimeInterval {
         if let pendingSeek { return pendingSeek }
+        if let seekInFlight { return seekInFlight.target }
         let seconds = player.currentTime().seconds
         return seconds.isFinite ? seconds : elapsed
     }

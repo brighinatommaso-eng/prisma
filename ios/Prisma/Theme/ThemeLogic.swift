@@ -27,9 +27,14 @@ nonisolated struct RGBColor: Equatable, Sendable {
         guard text.count == 6, text.allSatisfy(\.isHexDigit), let value = UInt32(text, radix: 16) else {
             return nil
         }
-        red = Double((value >> 16) & 0xff) / 255
-        green = Double((value >> 8) & 0xff) / 255
-        blue = Double(value & 0xff) / 255
+        self.init(rgb: value)
+    }
+
+    /// 0xRRGGBB.
+    init(rgb: UInt32) {
+        red = Double((rgb >> 16) & 0xff) / 255
+        green = Double((rgb >> 8) & 0xff) / 255
+        blue = Double(rgb & 0xff) / 255
     }
 
     /// An album's palette: exactly four colours, most common first, as the backend's
@@ -66,6 +71,12 @@ nonisolated struct RGBColor: Equatable, Sendable {
         let b = other.relativeLuminance
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
+
+    /// Black or white, whichever reads better on this colour. Pure black, not the app's
+    /// text colour: with these two the worst flat colour still gives 4.58:1.
+    var ink: RGBColor {
+        contrast(with: .white) >= contrast(with: .black) ? .white : .black
+    }
 }
 
 /// The flat colour behind the cover in the player, taken from the cover's own palette.
@@ -81,11 +92,8 @@ nonisolated struct CoverField: Equatable, Sendable {
 
     var color: RGBColor { bands[0] }
 
-    /// Black or white, whichever reads better. Pure black, not the app's text colour:
-    /// with these two the worst flat colour still gives 4.58:1, so every cover passes AA.
-    var ink: RGBColor {
-        color.contrast(with: .white) >= color.contrast(with: .black) ? .white : .black
-    }
+    /// The text on the field: every cover passes AA.
+    var ink: RGBColor { color.ink }
 
     /// The most saturated of the three colours that are not the dominant one: the
     /// dominant one is usually the cover's own edge, and the cover would melt into it.
@@ -101,6 +109,56 @@ nonisolated struct CoverField: Equatable, Sendable {
             return nil
         }
         bands = [palette[pick]] + palette.indices.filter { $0 != pick }.map { palette[$0] }
+    }
+}
+
+/// The accents in Impostazioni → Aspetto, most of them taken from the presets of the
+/// old theme engine. The raw value is what is saved.
+nonisolated enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
+    case ambra, abisso, brace, serra, cenere, aurora, nebulosa, agrume, laguna, vinile, neon, crepuscolo
+
+    var id: String { rawValue }
+
+    /// Nothing saved, or a name no build knows, is the default.
+    init(saved: String?) {
+        self = saved.flatMap(AccentChoice.init(rawValue:)) ?? .ambra
+    }
+
+    var label: String { rawValue.capitalized }
+
+    /// `dark` and `light` are the accent as text and symbols in each mode, readable on
+    /// every background. `lightFill` is the accent under a label in light mode; in dark
+    /// mode `dark` does both. None is near the error red or the heart's pink: the tests
+    /// measure it.
+    private var hexes: (dark: UInt32, light: UInt32, lightFill: UInt32) {
+        switch self {
+        case .ambra: return (0xFBA402, 0xAD4800, 0xFBA402)
+        case .abisso: return (0x47B5FF, 0x1361DB, 0x1363DF)
+        case .brace: return (0xFDE047, 0x7B6701, 0xFDE047)
+        case .serra: return (0x269F56, 0x14532D, 0x14532D)
+        case .cenere: return (0x94A3B8, 0x576983, 0x94A3B8)
+        case .aurora: return (0x149C91, 0x0F746C, 0x0F766E)
+        case .nebulosa: return (0xA78BFA, 0x6D28D9, 0xA78BFA)
+        case .agrume: return (0x65A30D, 0x487409, 0x65A30D)
+        case .laguna: return (0x22D3EE, 0x0A7383, 0x22D3EE)
+        case .vinile: return (0xC37C1C, 0x784C11, 0x784C11)
+        case .neon: return (0xBB68E5, 0x9A25D4, 0x9A25D4)
+        case .crepuscolo: return (0x818CF8, 0x4338CA, 0x4338CA)
+        }
+    }
+
+    func tint(dark: Bool) -> RGBColor {
+        RGBColor(rgb: dark ? hexes.dark : hexes.light)
+    }
+
+    func fill(dark: Bool) -> RGBColor {
+        RGBColor(rgb: dark ? hexes.dark : hexes.lightFill)
+    }
+
+    /// Text and symbols on the fill: black or white, whichever reads better. Amber
+    /// keeps the warm near-black it has always had.
+    func ink(dark: Bool) -> RGBColor {
+        self == .ambra ? RGBColor(rgb: 0x1B1200) : fill(dark: dark).ink
     }
 }
 

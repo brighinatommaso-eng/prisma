@@ -184,6 +184,7 @@ struct SettingsView: View {
         @Bindable var theme = theme
         return Section {
             FilterChips(title: "Aspetto", options: AppAppearance.allCases, selection: $theme.appearance) { $0.label }
+            accentPicker
             Toggle("Colori della copertina nel player", isOn: $theme.usesCoverField)
                 .font(PrismaFont.field)
                 .foregroundStyle(PrismaColor.text)
@@ -192,6 +193,48 @@ struct SettingsView: View {
             header("Aspetto")
         }
         .prismaGroup()
+    }
+
+    private var accentPicker: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            valueRow("Colore di accento", theme.accent.label)
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: RowMetrics.touchTarget), spacing: Spacing.s)],
+                spacing: Spacing.s
+            ) {
+                ForEach(AccentChoice.allCases) { swatch($0) }
+            }
+        }
+        .padding(.vertical, Spacing.xs)
+    }
+
+    private func swatch(_ choice: AccentChoice) -> some View {
+        let isChosen = theme.accent == choice
+        return Button {
+            theme.accent = choice
+        } label: {
+            Circle()
+                .fill(PrismaColor.fill(of: choice))
+                // The light fills would have no edge on the light surface.
+                .overlay { Circle().strokeBorder(PrismaColor.glyph, lineWidth: 1) }
+                .overlay {
+                    // The tick, so the choice is not told by colour alone.
+                    if isChosen {
+                        Image(systemName: "checkmark")
+                            .font(PrismaFont.detail.weight(.bold))
+                            .foregroundStyle(PrismaColor.ink(of: choice))
+                            // The circle does not grow, so the tick must stop inside it.
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    }
+                }
+                .frame(width: Spacing.xxl, height: Spacing.xxl)
+                .frame(maxWidth: .infinity, minHeight: RowMetrics.touchTarget)
+                .contentShape(Rectangle())
+        }
+        // Plain, or a tap on the list row would press every swatch in it.
+        .buttonStyle(.plain)
+        .accessibilityLabel(choice.label)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     // MARK: - Info
@@ -244,7 +287,7 @@ struct SettingsView: View {
             : AnyLayout(HStackLayout(spacing: Spacing.l))
     }
 
-    /// Prototype `.f.act`: an amber action filling its row.
+    /// Prototype `.f.act`: an accent action filling its row.
     private func action(_ title: String, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             Text(title)
