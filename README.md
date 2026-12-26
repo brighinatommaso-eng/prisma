@@ -56,12 +56,14 @@ errors* step lists every compiler error with file and line, and each appears as 
 annotation at the top of the run. The complete raw output is in the `xcodebuild-log`
 artifact.
 
-**Toolchain.** The runner image and Xcode are pinned (`macos-26`, Xcode 26.6), because
-a silent upgrade that breaks the build cannot be diagnosed without a Mac. The spec says
-`macos-15`, but that image stops at Xcode 26.3 and will be retired first. To move to a
-newer Xcode, check the
-[runner image's software list](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md)
-and change `XCODE_VERSION` and `DEVELOPER_DIR` together at the top of the job.
+**Toolchain.** The runner image and Xcode are pinned (`macos-26-intel`, Xcode 26.6),
+because a silent upgrade that breaks the build cannot be diagnosed without a Mac. The
+Intel image is used because arm64 Mac runners can stay unavailable for hours; the app is
+arm64 only all the same. The logic tests run on Linux, in the official `swift:6.3.3-noble`
+image, the Swift version of that Xcode. To move to a newer Xcode, check the
+[runner image's software list](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md)
+and change `XCODE_VERSION` and `DEVELOPER_DIR` together at the top of the job, and the
+Swift image of the `logic-tests` job with them.
 
 **Adding source files.** `ios/Prisma/` is a synchronised folder: any `.swift` file
 placed there is compiled with no change to `project.pbxproj`. Build settings still

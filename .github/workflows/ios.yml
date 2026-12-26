@@ -37,17 +37,31 @@ concurrency:
 jobs:
   logic-tests:
     # The app's pure logic, as a Swift package outside the Xcode project (spec §8).
-    # Same image and Xcode as the build, so the same compiler checks both.
+    # On Linux, because it needs only Foundation and Mac runners are scarce. The
+    # official Swift image, pinned to the version inside the build's Xcode (26.6 has
+    # 6.3.3), so the same compiler checks both: change the two together.
     name: Logic tests
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
+    container: swift:6.3.3-noble
     timeout-minutes: 15
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - name: Check out
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Check the symlinks
+        shell: bash
+        working-directory: ios/LogicTests/Sources/PrismaLogic
+        run: |
+          # A checkout that turned a link into a text file, or a file moved in the app,
+          # must fail here by name and not as a puzzling compiler error.
+          for file in *.swift; do
+            if [ ! -L "$file" ] || [ ! -f "$file" ]; then
+              echo "::error title=Broken symlink::ios/LogicTests/Sources/PrismaLogic/$file is not a link to a file of the app."
+              exit 1
+            fi
+            echo "ok  $file -> $(readlink "$file")"
+          done
       - name: swift test
         shell: bash
         working-directory: ios/LogicTests
@@ -66,12 +80,15 @@ jobs:
     # No .ipa from code whose logic tests fail.
     needs: logic-tests
     # Pinned, never macos-latest: a silent image or Xcode bump that breaks the
-    # build is undiagnosable without a Mac. macos-26 rather than macos-15 because
-    # macos-15 stops at Xcode 26.3 and is the older image, deprecated first.
-    # Available Xcodes per image:
-    # https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
-    runs-on: macos-26
-    timeout-minutes: 30
+    # build is undiagnosable without a Mac. The Intel image, because in December 2026
+    # the arm64 one (macos-26) went hours without a free runner. The Mac's own
+    # processor does not matter: the app is cross-compiled for arm64 either way, and
+    # the verify step asserts it. macos-15 stops at Xcode 26.3.
+    # Available Xcodes on this image:
+    # https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md
+    runs-on: macos-26-intel
+    # Intel runners compile more slowly than the arm64 ones.
+    timeout-minutes: 45
     defaults:
       run:
         # Explicit bash gives -eo pipefail: a failing xcodebuild piped into tee

@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// Unit tests for the app's pure logic (spec §8), run with `swift test` on the macOS
+// Unit tests for the app's pure logic (spec §8), run with `swift test` on the Linux
 // runner. Each source under Sources/PrismaLogic is a symlink to the app's own file,
 // so the test compiles exactly what ships, and the Xcode project knows nothing of it.
 import PackageDescription

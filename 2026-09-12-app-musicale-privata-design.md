@@ -477,7 +477,7 @@ tab e su ogni schermata spinta, e scompare nel player.
 Windows (Claude Code) ──push──► GitHub, repo pubblico
                                       │
                                       ▼
-                         GitHub Actions, runner macos-15
+                         GitHub Actions, runner macos-26-intel
                          xcodebuild archive CODE_SIGNING_ALLOWED=NO
                          zip Payload/App.app → App.ipa
                                       │
@@ -494,7 +494,7 @@ Windows (Claude Code) ──push──► GitHub, repo pubblico
                     SideStore rifirma ogni 7 giorni via WiFi
 ```
 
-Il runner va **pinnato** a una versione esplicita (`macos-15`, mai `macos-latest`) e la versione di Xcode va fissata. Un aggiornamento silenzioso del runner che rompe la build è impossibile da diagnosticare senza un Mac.
+Il runner va **pinnato** a una versione esplicita (`macos-26-intel`, mai `macos-latest`) e la versione di Xcode va fissata (26.6). L'immagine è quella Intel perché i Mac arm64 di GitHub possono mancare per ore; l'app resta solo arm64, e la build lo verifica. I test logici girano su Linux (`ubuntu-24.04`, immagine ufficiale `swift:6.3.3-noble`, la versione di Swift di Xcode 26.6), quindi il Mac serve solo a compilare. Un aggiornamento silenzioso del runner che rompe la build è impossibile da diagnosticare senza un Mac.
 
 ### 6.2 Vincoli del sideload gratuito
 
@@ -537,7 +537,7 @@ libreria.
 
 **App** — unit test sulla logica pura: parsing, colore e inchiostro del campo del player, contrasto e distanza dei colori di accento, migrazione delle impostazioni d'aspetto, macchina a stati del download, shuffle. Le view non si testano automaticamente in questo contesto: senza simulatore in CI non ha senso.
 
-Il meccanismo è un piccolo Swift Package in `ios/LogicTests`, fuori dal progetto Xcode: `project.pbxproj` non ha target di test e non ne avrà. Ogni file sotto `Sources/PrismaLogic` è un symlink al file dell'app, così il test compila esattamente il codice che viene distribuito; per questo un file testato così importa solo Foundation, mai SwiftData, AVFoundation o UIKit, e la logica da testare si scrive come funzione pura con l'ingresso in valori (il caso casuale come generatore iniettabile). Il job `Logic tests` del workflow iOS esegue `swift test` sul runner macOS, e la build dell'`.ipa` parte solo se passa. In locale, su un Mac: `cd ios/LogicTests && swift test`. Per aggiungere un file: un nuovo symlink in `Sources/PrismaLogic` e i suoi test in `Tests/PrismaLogicTests`.
+Il meccanismo è un piccolo Swift Package in `ios/LogicTests`, fuori dal progetto Xcode: `project.pbxproj` non ha target di test e non ne avrà. Ogni file sotto `Sources/PrismaLogic` è un symlink al file dell'app, così il test compila esattamente il codice che viene distribuito; per questo un file testato così importa solo Foundation, mai SwiftData, AVFoundation o UIKit, e la logica da testare si scrive come funzione pura con l'ingresso in valori (il caso casuale come generatore iniettabile). Il job `Logic tests` del workflow iOS controlla i symlink ed esegue `swift test` su Linux, con la stessa versione di Swift dell'Xcode della build, e la build dell'`.ipa` parte solo se passa. In locale, su un Mac o su Linux con Swift: `cd ios/LogicTests && swift test`. Per aggiungere un file: un nuovo symlink in `Sources/PrismaLogic` e i suoi test in `Tests/PrismaLogicTests`.
 
 **Verifica manuale** — una checklist fissa da ripetere a ogni release, perché senza simulatore è l'unica rete di sicurezza reale: modalità aereo, blocco schermo durante il download, cambio brano da AirPods, Sistema, Chiaro e Scuro con e senza campo colore, cambio del colore di accento, trascinamento della barra su un brano locale e in streaming, Dynamic Type alla misura più grande, VoiceOver sulle righe, Reduce Transparency e Riduci movimento attivi, riavvio del telefono con download in corso.
 
